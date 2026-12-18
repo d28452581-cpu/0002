@@ -1,0 +1,210 @@
+package com.localhub.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.localhub.app.core.AppLog
+import com.localhub.app.data.Entry
+import com.localhub.app.data.EntryTypes
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    alpha: Float = 0.86f,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val base = MaterialTheme.colorScheme.surface.copy(alpha = alpha)
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(base)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), shape)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+    ) { content() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScreenHeader(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable () -> Unit = {},
+) {
+    TopAppBar(
+        title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                }
+            }
+        },
+        actions = { actions() },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
+        modifier = modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+fun EmptyState(title: String, hint: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+        Spacer(Modifier.height(14.dp))
+        action()
+    }
+}
+
+fun entryIcon(type: String): ImageVector = when (type) {
+    Entry.TYPE_NOTE -> Icons.Outlined.Article
+    Entry.TYPE_MEMO -> Icons.Outlined.Description
+    Entry.TYPE_IMAGE -> Icons.Outlined.Image
+    Entry.TYPE_VIDEO -> Icons.Outlined.Movie
+    Entry.TYPE_AUDIO -> Icons.Outlined.Audiotrack
+    Entry.TYPE_DOCUMENT -> Icons.Outlined.Description
+    Entry.TYPE_LINK -> Icons.Outlined.Article
+    else -> Icons.Outlined.Folder
+}
+
+@Composable
+fun EntryRow(entry: Entry, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), onClick = onClick) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(entryIcon(entry.type), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (entry.favorite) {
+                        Icon(Icons.Outlined.Star, contentDescription = "已收藏", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    buildString {
+                        append(EntryTypes.label(entry.type))
+                        if (entry.size > 0) append(" · ").append(formatBytes(entry.size))
+                        append(" · ").append(formatDate(entry.updatedAt))
+                        if (entry.content.isNotBlank() && entry.isNote) append(" · ").append(entry.content.take(40).replace("\n", " "))
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+fun TagChip(text: String, selected: Boolean = false, onClick: (() -> Unit)? = null) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+        modifier = if (onClick != null) Modifier.clickable { onClick() } else Modifier,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+fun SafeContent(tag: String, content: @Composable () -> Unit) {
+    // Compose 不支持在组合调用外捕获异常；页面级异常由全局崩溃守卫落盘，
+    // 数据层与各模块自身都用 runCatching 隔离。这里用 key 保证页面切换互不串扰。
+    androidx.compose.runtime.key(tag) { content() }
+}
+
+fun formatBytes(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var v = bytes.toDouble(); var i = 0
+    while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
+    return String.format(Locale.getDefault(), if (i == 0) "%.0f %s" else "%.1f %s", v, units[i])
+}
+
+fun formatDate(ts: Long): String =
+    runCatching { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts)) }.getOrDefault("")
+
+fun formatFullDate(ts: Long): String =
+    runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts)) }.getOrDefault("")
+
+fun formatDay(ts: Long): String =
+    runCatching { SimpleDateFormat("yyyy年M月d日", Locale.getDefault()).format(Date(ts)) }.getOrDefault("")
+
+@Composable
+fun Dot(color: Color, size: Int = 8) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(color))
+}
