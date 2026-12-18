@@ -16,7 +16,7 @@ object Capabilities {
     val list = listOf(
         Capability("C-001", "视频播放器", "READY", "应用内播放本地视频"),
         Capability("C-002", "相册", "READY", "图片网格与全屏查看"),
-        Capability("C-003", "文档导入与索引", "PARTIAL", "Office/EPUB/文本可抽文本；PDF 入库但暂不抽正文"),
+        Capability("C-003", "文档导入与索引", "PARTIAL", "Office/EPUB/文本及文本型 PDF 可抽正文；扫描 PDF 需 OCR"),
         Capability("C-004", "记事本", "READY", "编辑、自动保存、历史版本"),
         Capability("C-005", "备忘录", "READY", "轻量快速记录"),
         Capability("C-006", "文件管理器", "PARTIAL", "导入、浏览、导出；公共目录扫描需授权"),

@@ -2,6 +2,7 @@ package com.localhub.app.core
 
 import android.content.Context
 import com.localhub.app.data.BasicTextExtractor
+import com.localhub.app.data.PdfTextExtractor
 
 /** 核心模块登记。每个模块独立初始化，单个失败只影响自身。 */
 object ModuleCatalog {
@@ -20,6 +21,7 @@ object ModuleCatalog {
     fun install(context: Context) {
         descriptors.forEach { ExtensionRegistry.register(it) }
         ExtensionRegistry.register(BasicTextExtractor())
+        ExtensionRegistry.register(PdfTextExtractor(context))
         ExtensionRegistry.initializeAll(context)
     }
 }

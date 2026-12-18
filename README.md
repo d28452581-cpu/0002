@@ -4,7 +4,7 @@
 
 - 包名：`com.localhub.app`
 - 最低系统：Android 8.0（API 26）
-- 当前版本：1.0.1
+- 当前版本：1.0.2
 - 技术栈：Kotlin、Jetpack Compose、SQLite（FTS5，可降级 LIKE）
 
 ## 已经可用的部分
@@ -35,8 +35,8 @@
 当前需要明确知道的边界：
 
 - 隐私空间是 PIN 隐藏、数据库过滤与私有目录隔离，不是文件加密；能直接读取应用私有目录的人仍可拿到文件。没有指纹解锁或加密容器。
-- 批注、RAW、OCR/扫码、本地视觉模型、向量语义搜索、WebDAV、系统日历、PDF 正文抽取、应用内备份还原等尚未完整实现；部分只预留了接口。
-- PDF 可以入库和交给外部应用打开，但本版不从 PDF 抽正文进搜索索引。
+- 批注、RAW、OCR/扫码、本地视觉模型、向量语义搜索、WebDAV、系统日历、应用内备份还原等尚未完整实现；部分只预留了接口。
+- 文本型 PDF 会抽取正文进搜索索引（最多前 300 页、文件不超过 80MB、正文最多保留 40 万字符）；扫描版 PDF 没有文字层，仍需 OCR。
 - Office/EPUB/纯文本会尽量抽取正文；复杂排版不保证还原。
 - 备份目前以导出为主，应用内还原尚未完成；备份包内含 `hub.db`、`manifest.txt` 和 `files/`；隐私条目与隐私文件被排除。
 - 页面级 Compose 渲染异常仍会终止当前进程，但会先写崩溃日志并开启安全模式标记；独立急救入口不受主进程影响。数据层、导入、索引、权限和存储失败均已做降级与日志隔离。
@@ -98,6 +98,7 @@ app/src/main/java/com/localhub/app/
     StorageManager.kt       私有/公共目录、导入、哈希、空间检查
     SearchEngine.kt         FTS5 查询与 LIKE 降级
     Extractors.kt           Office/EPUB/文本正文抽取
+    PdfTextExtractor.kt     文本型 PDF 正文抽取
     BackupManager.kt        ZIP 备份导出
   ui/                       Compose 页面、主题、背景、通用组件（含 PrivacyScreen）
 ```
