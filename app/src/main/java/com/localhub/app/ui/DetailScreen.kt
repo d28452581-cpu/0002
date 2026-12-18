@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -63,6 +64,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.localhub.app.core.AppLog
+import com.localhub.app.core.PrivacyManager
 import com.localhub.app.core.Reminders
 import com.localhub.app.data.Entry
 import com.localhub.app.data.EntryTypes
@@ -114,7 +116,7 @@ fun DetailScreen(
                 if (e != null) IconButton(onClick = { scope.launch { Repository.toggleFavorite(e.id) } }) {
                     Icon(if (e.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, contentDescription = "收藏")
                 }
-                if (e != null) IconButton(onClick = { showDelete = true }) {
+                if (e != null && !e.isPrivate) IconButton(onClick = { showDelete = true }) {
                     Icon(Icons.Outlined.Delete, contentDescription = "删除")
                 }
             },
@@ -145,8 +147,28 @@ fun DetailScreen(
                             } else Toast.makeText(context, "这条没有可导出的文件", Toast.LENGTH_SHORT).show()
                         }
                         ActionTile("标签", Icons.Outlined.Label) { tagsText = e.tags; showTags = true }
-                        ActionTile("提醒", Icons.Outlined.Notifications) { showReminder = true }
-                        ActionTile("删除", Icons.Outlined.Delete) { showDelete = true }
+                        if (!e.isPrivate) {
+                            ActionTile("提醒", Icons.Outlined.Notifications) { showReminder = true }
+                        }
+                        ActionTile(if (e.isPrivate) "移出隐私" else "移入隐私", Icons.Outlined.Shield) {
+                            if (!e.isPrivate && !PrivacyManager.hasPin()) {
+                                Toast.makeText(context, "请先在设置 > 隐私空间设置 PIN", Toast.LENGTH_SHORT).show()
+                            } else scope.launch {
+                                if (!e.isPrivate) Reminders.cancel(context, e.id)
+                                val ok = Repository.setPrivate(e.id, !e.isPrivate)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) {
+                                        if (e.isPrivate) "已移出隐私空间" else "已移入隐私空间"
+                                    } else "操作失败，请查看日志",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                if (ok) onBack()
+                            }
+                        }
+                        if (!e.isPrivate) {
+                            ActionTile("删除", Icons.Outlined.Delete) { showDelete = true }
+                        }
                     }
                 }
                 item {
@@ -162,6 +184,7 @@ fun DetailScreen(
                             if (!e.mime.isNullOrBlank()) MetaRow("格式", e.mime!!)
                             if (!e.filePath.isNullOrBlank()) MetaRow("路径", e.filePath!!)
                             if (e.reminderAt != null) MetaRow("提醒", formatFullDate(e.reminderAt!!))
+                            if (e.isPrivate) MetaRow("隐私", "仅隐私空间可见")
                             if (e.tags.isNotBlank()) MetaRow("标签", e.tags)
                         }
                     }

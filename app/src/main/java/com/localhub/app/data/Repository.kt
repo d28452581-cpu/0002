@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import com.localhub.app.core.AppLog
 import com.localhub.app.core.ExtensionRegistry
+import com.localhub.app.core.PrivacyManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -65,6 +66,10 @@ object Repository {
 
     private fun index(entry: Entry) {
         if (!db.ftsAvailable) return
+        if (entry.isPrivate) {
+            removeIndex(entry.id)
+            return
+        }
         runCatching {
             val body = SearchEngine.expandForIndex(
                 listOf(entry.title, entry.content, entry.tags, entry.filePath?.let { File(it).name } ?: "").joinToString("\n")
@@ -255,18 +260,21 @@ object Repository {
         }.onFailure { AppLog.e("Repo", "公共目录扫描失败", it) }.getOrDefault(0)
     }
 
-    suspend fun list(type: String? = null, trash: Boolean = false, limit: Int = 500): List<Entry> =
+    suspend fun list(type: String? = null, trash: Boolean = false, limit: Int = 500, privateOnly: Boolean = false): List<Entry> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val where = StringBuilder(if (trash) "deleted_at IS NOT NULL" else "deleted_at IS NULL")
+                val where = StringBuilder(if (privateOnly) "is_private = 1" else "is_private = 0")
+                where.append(if (trash) " AND deleted_at IS NOT NULL" else " AND deleted_at IS NULL")
                 val args = mutableListOf<String>()
                 if (type != null) { where.append(" AND type = ?"); args.add(type) }
                 queryEntries(where.toString(), args.toTypedArray(), "pinned DESC, updated_at DESC", limit)
             }.onFailure { AppLog.w("Repo", "列表查询失败", it) }.getOrDefault(emptyList())
         }
 
+    suspend fun privateEntries(limit: Int = 500): List<Entry> = list(limit = limit, privateOnly = true)
+
     suspend fun recent(limit: Int = 20): List<Entry> = withContext(Dispatchers.IO) {
-        runCatching { queryEntries("deleted_at IS NULL", emptyArray(), "pinned DESC, accessed_at DESC", limit) }
+        runCatching { queryEntries("deleted_at IS NULL AND is_private = 0", emptyArray(), "pinned DESC, accessed_at DESC", limit) }
             .getOrDefault(emptyList())
     }
 
@@ -276,7 +284,7 @@ object Repository {
             val ids = SearchEngine.search(db, query, 400)
             val order = ids.withIndex().associate { it.value to it.index }
             val entries = if (ids.isEmpty()) emptyList() else queryEntries(
-                "deleted_at IS NULL AND id IN (${ids.joinToString(",")})", emptyArray(), null, ids.size
+                "deleted_at IS NULL AND is_private = 0 AND id IN (${ids.joinToString(",")})", emptyArray(), null, ids.size
             )
             val filtered = entries.filter { e ->
                 (type == null || e.type == type) &&
@@ -284,7 +292,7 @@ object Repository {
                     (from == null || e.createdAt >= from) &&
                     (to == null || e.createdAt <= to)
             }.sortedBy { order[it.id] ?: Int.MAX_VALUE }
-            val total = count("deleted_at IS NULL")
+            val total = count("deleted_at IS NULL AND is_private = 0")
             SearchResult(filtered.take(300), total, countFts(), query)
         }.onFailure { AppLog.e("Repo", "搜索失败", it) }
             .getOrElse { SearchResult(emptyList(), 0, 0, query) }
@@ -294,10 +302,10 @@ object Repository {
     suspend fun byTag(tag: String, type: String? = null): SearchResult = withContext(Dispatchers.IO) {
         runCatching {
             val candidates = queryEntries(
-                "deleted_at IS NULL AND tags LIKE ?", arrayOf("%$tag%"), "updated_at DESC", 2000
+                "deleted_at IS NULL AND is_private = 0 AND tags LIKE ?", arrayOf("%$tag%"), "updated_at DESC", 2000
             )
             val filtered = candidates.filter { it.tagList.contains(tag) && (type == null || it.type == type) }
-            SearchResult(filtered.take(300), count("deleted_at IS NULL"), countFts(), "")
+            SearchResult(filtered.take(300), count("deleted_at IS NULL AND is_private = 0"), countFts(), "")
         }.onFailure { AppLog.e("Repo", "标签查询失败", it) }
             .getOrElse { SearchResult(emptyList(), 0, 0, "") }
     }
@@ -348,6 +356,36 @@ object Repository {
             bump()
         }
         Unit
+    }
+
+    /** 移入/移出隐私空间；文件会放入应用私有 vault，普通搜索和备份都看不到。 */
+    suspend fun setPrivate(id: Long, private: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            if (private && !PrivacyManager.hasPin()) error("请先设置隐私空间 PIN")
+            val e = get(id) ?: return@runCatching false
+            if (e.isPrivate == private) return@runCatching true
+            var path = e.filePath
+            if (private) {
+                if (path != null && File(path).exists()) {
+                    path = PrivacyManager.moveIntoVault(File(path))?.absolutePath
+                        ?: error("移入隐私目录失败")
+                }
+            } else if (path != null && File(path).exists()) {
+                path = PrivacyManager.moveOutOfVault(File(path), storage.dirFor(e.type))?.absolutePath
+                    ?: error("移出隐私目录失败")
+            }
+            val values = ContentValues().apply {
+                put("is_private", if (private) 1 else 0)
+                put("file_path", path)
+                if (private) putNull("reminder_at")
+            }
+            val changed = db.writableDatabase.update("entries", values, "id = ?", arrayOf(id.toString()))
+            if (changed <= 0) error("更新隐私状态失败")
+            if (private) removeIndex(id) else index(e.copy(isPrivate = false, filePath = path))
+            bump()
+            AppLog.i("Privacy", "条目 #$id 隐私状态=${if (private) "移入" else "移出"}")
+            true
+        }.onFailure { AppLog.w("Privacy", "切换隐私状态失败 id=$id", it) }.getOrDefault(false)
     }
 
     suspend fun setReminder(id: Long, at: Long?): Boolean = withContext(Dispatchers.IO) {
@@ -411,7 +449,7 @@ object Repository {
     suspend fun allTags(): List<Pair<String, Int>> = withContext(Dispatchers.IO) {
         runCatching {
             val map = mutableMapOf<String, Int>()
-            db.readableDatabase.rawQuery("SELECT tags FROM entries WHERE deleted_at IS NULL AND tags != ''", null).use { c ->
+            db.readableDatabase.rawQuery("SELECT tags FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND tags != ''", null).use { c ->
                 while (c.moveToNext()) {
                     c.getString(0).split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach {
                         map[it] = (map[it] ?: 0) + 1
@@ -423,14 +461,14 @@ object Repository {
     }
 
     suspend fun timeline(limit: Int = 200): List<Entry> = withContext(Dispatchers.IO) {
-        runCatching { queryEntries("deleted_at IS NULL", emptyArray(), "created_at DESC", limit) }
+        runCatching { queryEntries("deleted_at IS NULL AND is_private = 0", emptyArray(), "created_at DESC", limit) }
             .getOrDefault(emptyList())
     }
 
     suspend fun resurface(): Entry? = withContext(Dispatchers.IO) {
         runCatching {
             db.readableDatabase.rawQuery(
-                "SELECT * FROM entries WHERE deleted_at IS NULL AND access_count > 0 AND accessed_at < ? ORDER BY accessed_at ASC LIMIT 1",
+                "SELECT * FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND access_count > 0 AND accessed_at < ? ORDER BY accessed_at ASC LIMIT 1",
                 arrayOf((System.currentTimeMillis() - 3L * 24 * 3600 * 1000).toString())
             ).use { c -> if (c.moveToFirst()) c.toEntry() else null }
         }.getOrNull()
@@ -438,9 +476,9 @@ object Repository {
 
     suspend fun status(): HubStatus = withContext(Dispatchers.IO) {
         runCatching {
-            val total = count("deleted_at IS NULL")
+            val total = count("deleted_at IS NULL AND is_private = 0")
             val byType = mutableMapOf<String, Int>()
-            db.readableDatabase.rawQuery("SELECT type, COUNT(*) FROM entries WHERE deleted_at IS NULL GROUP BY type", null).use { c ->
+            db.readableDatabase.rawQuery("SELECT type, COUNT(*) FROM entries WHERE deleted_at IS NULL AND is_private = 0 GROUP BY type", null).use { c ->
                 while (c.moveToNext()) byType[c.getString(0)] = c.getInt(1)
             }
             val dbFile = context.getDatabasePath(HubDatabase.NAME)
@@ -453,7 +491,7 @@ object Repository {
                 dbBytes = dbBytes,
                 storageBytes = storage.totalUsed(),
                 freeBytes = storage.freeSpace(),
-                trash = count("deleted_at IS NOT NULL"),
+                trash = count("deleted_at IS NOT NULL AND is_private = 0"),
                 publicMode = storage.isPublicActive(),
                 ftsAvailable = db.ftsAvailable,
             )
@@ -469,7 +507,7 @@ object Repository {
             try {
                 db.writableDatabase.delete("entry_fts", null, null)
                 var n = 0
-                db.readableDatabase.rawQuery("SELECT * FROM entries WHERE deleted_at IS NULL", null).use { c ->
+                db.readableDatabase.rawQuery("SELECT * FROM entries WHERE deleted_at IS NULL AND is_private = 0", null).use { c ->
                     while (c.moveToNext()) {
                         val e = c.toEntry()
                         val body = SearchEngine.expandForIndex(listOf(e.title, e.content, e.tags).joinToString("\n"))
@@ -528,7 +566,7 @@ object Repository {
     }.getOrNull()
 
     private fun findByHash(hash: String): Entry? = runCatching {
-        db.readableDatabase.rawQuery("SELECT * FROM entries WHERE hash = ? AND deleted_at IS NULL LIMIT 1", arrayOf(hash)).use { c ->
+        db.readableDatabase.rawQuery("SELECT * FROM entries WHERE hash = ? AND deleted_at IS NULL AND is_private = 0 LIMIT 1", arrayOf(hash)).use { c ->
             if (c.moveToFirst()) c.toEntry() else null
         }
     }.getOrNull()

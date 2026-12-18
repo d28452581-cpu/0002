@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.localhub.app.core.AppLog
+import com.localhub.app.core.PrivacyManager
 import com.localhub.app.core.SettingsRepository
 import com.localhub.app.core.ThemeMode
 import com.localhub.app.data.Entry
@@ -57,6 +58,7 @@ import com.localhub.app.ui.LogsScreen
 import com.localhub.app.ui.NoteEditorScreen
 import com.localhub.app.ui.NotesScreen
 import com.localhub.app.ui.PlayerScreen
+import com.localhub.app.ui.PrivacyScreen
 import com.localhub.app.ui.RecordScreen
 import com.localhub.app.ui.RemindersScreen
 import com.localhub.app.ui.SafeContent
@@ -170,6 +172,7 @@ sealed interface Screen {
     data object Timeline : Screen
     data object Trash : Screen
     data object Reminders : Screen
+    data object Privacy : Screen
 }
 
 @Composable
@@ -183,7 +186,11 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
     LaunchedEffect(openId) {
         val id = openId
         if (id != null) {
-            stack.add(Screen.Detail(id))
+            val entry = runCatching { Repository.get(id) }.getOrNull()
+            // 外部显式 Intent 不能绕过 PIN 直接打开隐私条目。
+            if (entry != null && (!entry.isPrivate || PrivacyManager.isUnlocked())) {
+                stack.add(Screen.Detail(id))
+            }
             onConsumed()
         }
     }
@@ -202,7 +209,12 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
     fun push(screen: Screen) {
         if (stack.lastOrNull() != screen) stack.add(screen)
     }
-    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun pop() {
+        if (stack.size > 1) {
+            if (stack.last() is Screen.Privacy) PrivacyManager.lock()
+            stack.removeAt(stack.lastIndex)
+        }
+    }
     fun goRoot(screen: Screen) {
         stack.clear(); stack.add(screen)
     }
@@ -280,6 +292,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                         onOpenStatus = { push(Screen.Status) },
                         onOpenCapabilities = { push(Screen.Capabilities) },
                         onOpenLogs = { push(Screen.Logs) },
+                        onOpenPrivacy = { push(Screen.Privacy) },
                         onBack = if (stack.size > 1) ({ pop() }) else null,
                     )
                 }
@@ -309,6 +322,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                 Screen.Timeline -> SafeContent("timeline") { TimelineScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
                 Screen.Trash -> SafeContent("trash") { TrashScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
                 Screen.Reminders -> SafeContent("reminders") { RemindersScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
+                Screen.Privacy -> SafeContent("privacy") { PrivacyScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
             }
         }
     }

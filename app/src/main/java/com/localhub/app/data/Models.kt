@@ -21,6 +21,7 @@ data class Entry(
     val reminderAt: Long? = null,
     val deletedAt: Long? = null,
     val pinned: Boolean = false,
+    val isPrivate: Boolean = false,
 ) {
     val isNote: Boolean get() = type == TYPE_NOTE || type == TYPE_MEMO
     val tagList: List<String>

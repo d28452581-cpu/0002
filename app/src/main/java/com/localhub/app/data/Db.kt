@@ -40,7 +40,8 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
               progress REAL NOT NULL DEFAULT 0,
               reminder_at INTEGER,
               deleted_at INTEGER,
-              pinned INTEGER NOT NULL DEFAULT 0
+              pinned INTEGER NOT NULL DEFAULT 0,
+              is_private INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -77,12 +78,20 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // 结构迁移入口：以后逐版本追加，失败由上层捕获并展示，不阻塞启动。
         AppLog.i("DB", "数据库升级 $oldVersion -> $newVersion")
-        if (oldVersion < 1) onCreate(db)
+        if (oldVersion < 1) {
+            onCreate(db)
+            return
+        }
+        if (oldVersion < 2) {
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0")
+            }.onFailure { AppLog.e("DB", "隐私字段迁移失败", it) }
+        }
     }
 
     companion object {
         const val NAME = "hub.db"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -109,6 +118,7 @@ fun Cursor.toEntry(): Entry {
         reminderAt = if (isNull(col("reminder_at"))) null else getLong(col("reminder_at")),
         deletedAt = if (isNull(col("deleted_at"))) null else getLong(col("deleted_at")),
         pinned = getInt(col("pinned")) != 0,
+        isPrivate = getInt(col("is_private")) != 0,
     )
 }
 
@@ -132,4 +142,5 @@ fun Entry.toValues(): ContentValues = ContentValues().apply {
     put("reminder_at", reminderAt)
     put("deleted_at", deletedAt)
     put("pinned", if (pinned) 1 else 0)
+    put("is_private", if (isPrivate) 1 else 0)
 }

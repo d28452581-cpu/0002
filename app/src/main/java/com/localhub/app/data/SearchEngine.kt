@@ -79,7 +79,7 @@ object SearchEngine {
         return runCatching {
             val like = "%${q.replace("%", "").replace("_", "")}%"
             db.readableDatabase.rawQuery(
-                "SELECT id FROM entries WHERE deleted_at IS NULL AND (title LIKE ? OR content LIKE ? OR tags LIKE ?) ORDER BY updated_at DESC LIMIT $limit",
+                "SELECT id FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND (title LIKE ? OR content LIKE ? OR tags LIKE ?) ORDER BY updated_at DESC LIMIT $limit",
                 arrayOf(like, like, like)
             ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
         }.onFailure { AppLog.w("Search", "LIKE 查询失败", it) }.getOrDefault(emptyList())

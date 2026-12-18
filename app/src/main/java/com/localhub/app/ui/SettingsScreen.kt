@@ -80,6 +80,7 @@ fun SettingsScreen(
     onOpenStatus: () -> Unit,
     onOpenCapabilities: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -242,7 +243,7 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(if (backupRunning) "正在打包…" else "导出完整备份", style = MaterialTheme.typography.titleMedium)
-                            Text("数据库快照与全部文件打包成 ZIP", style = MaterialTheme.typography.bodyMedium,
+                            Text("数据库快照与全部文件打包成 ZIP；隐私条目与隐私文件不会进入备份", style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                         }
                         Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
@@ -268,6 +269,9 @@ fun SettingsScreen(
                 }
             }
 
+            item { SectionTitle("隐私") }
+            item { SettingsNavRow("隐私空间", "PIN 隐藏与私有目录隔离，不是加密", Icons.Outlined.Shield, onOpenPrivacy) }
+
             item { SectionTitle("系统") }
             item { SettingsNavRow("状态", "条目、索引与存储概况", Icons.Outlined.BarChart, onOpenStatus) }
             item { SettingsNavRow("能力清单", "已实现 / 部分 / 预留 / 不做", Icons.Outlined.Article, onOpenCapabilities) }
@@ -278,7 +282,7 @@ fun SettingsScreen(
                         .onFailure { Toast.makeText(context, "无法打开急救入口", Toast.LENGTH_SHORT).show() }
                 })
             }
-            item { SettingsNavRow("关于", "本地仓 1.0.0", Icons.Outlined.Info, { showAbout = true }) }
+            item { SettingsNavRow("关于", "本地仓 1.0.1", Icons.Outlined.Info, { showAbout = true }) }
             item {
                 Text("共登记 ${Capabilities.list.size} 项能力；本地数据默认不上传。",
                     Modifier.padding(20.dp), style = MaterialTheme.typography.labelSmall,
@@ -303,7 +307,7 @@ fun SettingsScreen(
             onDismissRequest = { showAbout = false },
             title = { Text("关于本地仓") },
             text = {
-                Text("本地仓 1.0.0\n\n所有内容存在本机，索引与标签可重建。数据层失败会隔离并写日志，急救入口独立进程运行；界面渲染异常仍可能终止主进程。\n\n本版按公开区路线实现，不含隐私加密区。")
+                Text("本地仓 1.0.1\n\n所有内容存在本机，索引与标签可重建。数据层失败会隔离并写日志，急救入口独立进程运行；界面渲染异常仍可能终止主进程。\n\n隐私空间是 PIN 隐藏与私有目录隔离，不是加密；隐私条目不会出现在普通列表、搜索和备份中。")
             },
             confirmButton = { TextButton(onClick = { showAbout = false }) { Text("知道了") } },
         )
