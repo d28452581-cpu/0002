@@ -154,6 +154,8 @@ object Repository {
         description: String = "",
         tags: String = "",
         category: String = "",
+        sourceUrl: String = "",
+        remark: String = "",
     ): ImportOutcome = withContext(Dispatchers.IO) {
         runCatching {
             val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
@@ -185,6 +187,8 @@ object Repository {
                 tags = normalizeTags(tags),
                 description = description,
                 category = normalizeCategory(category),
+                sourceUrl = sourceUrl.trim(),
+                remark = remark,
                 addedAt = now,
                 storedAt = now,
                 extra = if (exifTime != null) "{\"exifTime\":$exifTime}" else "",
@@ -684,6 +688,142 @@ object Repository {
         return db.readableDatabase.rawQuery(sql, args).use { c ->
             buildList { while (c.moveToNext()) add(c.toEntry()) }
         }
+    }
+
+    /** 只在需要展示时生成视频首帧；失败由预览层降级，不影响条目。 */
+    suspend fun thumbnail(entry: Entry): File? = withContext(Dispatchers.IO) {
+        runCatching { ThumbnailStore.existing(context, entry) }
+            .onFailure { AppLog.w("Repo", "读取缩略图失败 #${entry.id}", it) }
+            .getOrNull()
+    }
+
+    suspend fun updateCustomFields(id: Long, fields: List<Pair<String, String>>): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val entry = get(id) ?: return@runCatching false
+                val extra = EntryExtra.withCustomFields(entry.extra, fields)
+                val changed = db.writableDatabase.update(
+                    "entries",
+                    ContentValues().apply {
+                        put("extra", extra)
+                        put("updated_at", System.currentTimeMillis())
+                    },
+                    "id = ?",
+                    arrayOf(id.toString()),
+                )
+                if (changed > 0) {
+                    index(entry.copy(extra = extra))
+                    bump()
+                }
+                changed > 0
+            }.onFailure { AppLog.w("Repo", "更新自定义信息失败 id=$id", it) }.getOrDefault(false)
+        }
+
+    suspend fun updateCoverPath(id: Long, path: String?): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val entry = get(id) ?: return@runCatching false
+            val extra = EntryExtra.withCoverPath(entry.extra, path)
+            val changed = db.writableDatabase.update(
+                "entries",
+                ContentValues().apply { put("extra", extra); put("updated_at", System.currentTimeMillis()) },
+                "id = ?",
+                arrayOf(id.toString()),
+            )
+            if (changed > 0) bump()
+            changed > 0
+        }.onFailure { AppLog.w("Repo", "更新封面失败 id=$id", it) }.getOrDefault(false)
+    }
+
+    /** 合集只保存成员关系，不复制也不删除成员文件；成员仍可独立浏览。 */
+    suspend fun createCollection(
+        title: String,
+        ids: List<Long>,
+        description: String = "",
+        tags: String = "",
+        category: String = "",
+        coverPath: String? = null,
+    ): Long = withContext(Dispatchers.IO) {
+        runCatching {
+            if (ids.isEmpty()) return@runCatching -1L
+            val now = System.currentTimeMillis()
+            var extra = EntryExtra.withGroupIds("", ids)
+            if (!coverPath.isNullOrBlank()) extra = EntryExtra.withCoverPath(extra, coverPath)
+            val entry = Entry(
+                type = Entry.TYPE_COLLECTION,
+                title = title.trim().ifBlank { "未命名合集" },
+                content = "",
+                createdAt = now,
+                updatedAt = now,
+                accessedAt = now,
+                source = "合集",
+                tags = normalizeTags(tags),
+                description = description,
+                category = normalizeCategory(category),
+                addedAt = now,
+                storedAt = now,
+                extra = extra,
+            )
+            val id = db.writableDatabase.insert("entries", null, entry.toValues())
+            if (id > 0) {
+                index(entry.copy(id = id))
+                bump()
+            }
+            id
+        }.onFailure { AppLog.e("Repo", "创建合集失败", it) }.getOrDefault(-1L)
+    }
+
+    /** 从系统文件选择器复制封面，避免只保留临时 content:// 权限。 */
+    suspend fun setCoverFromUri(id: Long, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val entry = get(id) ?: return@runCatching false
+            val dir = File(context.filesDir, "covers").apply { mkdirs() }
+            val target = File(dir, "cover_${entry.id}.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: return@runCatching false
+            if (target.length() <= 0L) return@runCatching false
+            updateCoverPath(entry.id, target.absolutePath)
+        }.onFailure { AppLog.w("Repo", "设置封面失败 id=$id", it) }.getOrDefault(false)
+    }
+
+    /** 视频条目可直接使用已经生成的首帧作为封面。 */
+    suspend fun useThumbnailAsCover(id: Long): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val entry = get(id) ?: return@runCatching false
+            val thumb = thumbnail(entry) ?: return@runCatching false
+            updateCoverPath(entry.id, thumb.absolutePath)
+        }.onFailure { AppLog.w("Repo", "使用缩略图作封面失败 id=$id", it) }.getOrDefault(false)
+    }
+
+    suspend fun collectionItems(collection: Entry): List<Entry> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ids = collection.groupIds
+            if (ids.isEmpty()) return@runCatching emptyList()
+            val order = ids.withIndex().associate { it.value to it.index }
+            queryEntries(
+                "id IN (${ids.joinToString(",")}) AND deleted_at IS NULL AND is_private = 0",
+                emptyArray(),
+                null,
+                ids.size,
+            ).sortedBy { order[it.id] ?: Int.MAX_VALUE }
+        }.onFailure { AppLog.w("Repo", "读取合集成员失败 #${collection.id}", it) }.getOrDefault(emptyList())
+    }
+
+    suspend fun addToCollection(collectionId: Long, ids: List<Long>): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val collection = get(collectionId) ?: return@runCatching false
+            if (!collection.isCollection) return@runCatching false
+            val merged = (collection.groupIds + ids).distinct()
+            val extra = EntryExtra.withGroupIds(collection.extra, merged)
+            val changed = db.writableDatabase.update(
+                "entries",
+                ContentValues().apply { put("extra", extra); put("updated_at", System.currentTimeMillis()) },
+                "id = ?",
+                arrayOf(collectionId.toString()),
+            )
+            if (changed > 0) bump()
+            changed > 0
+        }.onFailure { AppLog.w("Repo", "追加合集成员失败", it) }.getOrDefault(false)
     }
 
     private fun normalizeCategory(category: String): String = Taxonomy.normalizePath(category)

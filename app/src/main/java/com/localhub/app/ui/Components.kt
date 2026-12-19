@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,20 +44,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localhub.app.core.AppLog
 import com.localhub.app.data.Entry
+import com.localhub.app.data.Repository
 import com.localhub.app.data.EntryTypes
 import com.localhub.app.data.Taxonomy
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -134,6 +143,7 @@ fun entryIcon(type: String): ImageVector = when (type) {
     Entry.TYPE_AUDIO -> Icons.Outlined.Audiotrack
     Entry.TYPE_DOCUMENT -> Icons.Outlined.Description
     Entry.TYPE_LINK -> Icons.Outlined.Article
+    Entry.TYPE_COLLECTION -> Icons.Outlined.Folder
     else -> Icons.Outlined.Folder
 }
 
@@ -176,6 +186,56 @@ fun EntryRow(entry: Entry, onClick: () -> Unit, trailing: @Composable () -> Unit
     }
 }
 
+/** 统一预览入口：图片直接读取，视频按需抽首帧；失败时退回类型图标。 */
+@Composable
+fun EntryThumb(
+    entry: Entry,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    showPlay: Boolean = false,
+) {
+    val context = LocalContext.current
+    val initial = remember(entry.id, entry.filePath, entry.coverPath) {
+        entry.coverPath?.let(::File)?.takeIf { it.exists() }
+            ?: if (entry.type == Entry.TYPE_IMAGE) entry.filePath?.let(::File)?.takeIf { it.exists() } else null
+    }
+    val thumb by produceState<File?>(initialValue = initial, entry.id, entry.filePath, entry.coverPath) {
+        if (value == null) {
+            value = runCatching { Repository.thumbnail(entry) }.getOrNull()
+        }
+    }
+    Box(
+        modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        val file = thumb
+        if (file != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(file).crossfade(true).build(),
+                contentDescription = entry.title,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                entryIcon(entry.type),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        if (showPlay && entry.type == Entry.TYPE_VIDEO) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.52f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Movie, contentDescription = "视频", tint = Color.White, modifier = Modifier.size(27.dp))
+            }
+        }
+    }
+}
+
 @Composable
 fun TagChip(text: String, selected: Boolean = false, onClick: (() -> Unit)? = null) {
     Surface(
@@ -198,11 +258,13 @@ fun ImportMetadataDialog(
     importKey: Any?,
     count: Int,
     onDismiss: () -> Unit,
-    onConfirm: (description: String, tags: String, category: String) -> Unit,
+    onConfirm: (description: String, tags: String, category: String, sourceUrl: String, remark: String) -> Unit,
 ) {
     var description by remember(importKey) { mutableStateOf("") }
     var tags by remember(importKey) { mutableStateOf("") }
     var category by remember(importKey) { mutableStateOf("") }
+    var sourceUrl by remember(importKey) { mutableStateOf("") }
+    var remark by remember(importKey) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("入库信息") },
@@ -246,10 +308,27 @@ fun ImportMetadataDialog(
                     placeholder = { Text("例如：项目/合同, 客户/华东") },
                     singleLine = true,
                 )
+                TextField(
+                    value = sourceUrl,
+                    onValueChange = { sourceUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("来源链接") },
+                    placeholder = { Text("https://…") },
+                    singleLine = true,
+                )
+                TextField(
+                    value = remark,
+                    onValueChange = { remark = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("备注") },
+                    placeholder = { Text("作者、出处、补充说明等") },
+                    minLines = 2,
+                    maxLines = 4,
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(description, tags, category) }) { Text("开始入库") }
+            TextButton(onClick = { onConfirm(description, tags, category, sourceUrl, remark) }) { Text("开始入库") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

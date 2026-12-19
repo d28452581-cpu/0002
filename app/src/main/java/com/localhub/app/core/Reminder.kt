@@ -26,7 +26,7 @@ object Reminders {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(CHANNEL, "提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "本地仓的到点提醒"
+                description = "粮仓的到点提醒"
             }
             manager.createNotificationChannel(channel)
         }
@@ -84,7 +84,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val notification = NotificationCompat.Builder(context, Reminders.CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle("本地仓提醒")
+                .setContentTitle("粮仓提醒")
                 .setContentText(title)
                 .setAutoCancel(true)
                 .setContentIntent(pi)

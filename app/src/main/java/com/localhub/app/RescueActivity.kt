@@ -35,7 +35,7 @@ class RescueActivity : ComponentActivity() {
             setBackgroundColor(Color.parseColor("#121212"))
         }
         val title = TextView(this).apply {
-            text = "本地仓急救"
+            text = "粮仓急救"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.START
@@ -100,7 +100,7 @@ class RescueActivity : ComponentActivity() {
 
     private fun copyLog() {
         val cm = getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("本地仓日志", AppLog.readAll().takeLast(60_000)))
+        cm.setPrimaryClip(ClipData.newPlainText("粮仓日志", AppLog.readAll().takeLast(60_000)))
         toast("日志已复制")
     }
 

@@ -41,7 +41,7 @@ fun LogsScreen(onBack: () -> Unit) {
             IconButton(onClick = {
                 runCatching {
                     val cm = context.getSystemService(ClipboardManager::class.java)
-                    cm.setPrimaryClip(ClipData.newPlainText("本地仓日志", text.takeLast(60_000)))
+                    cm.setPrimaryClip(ClipData.newPlainText("粮仓日志", text.takeLast(60_000)))
                     Toast.makeText(context, "日志已复制", Toast.LENGTH_SHORT).show()
                 }
             }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "复制") }

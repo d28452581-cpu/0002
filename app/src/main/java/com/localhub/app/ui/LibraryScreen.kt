@@ -88,7 +88,7 @@ fun LibraryScreen(
         if (uris.isNotEmpty()) pendingUris = uris
     }
 
-    fun importPending(description: String, tags: String, category: String) {
+    fun importPending(description: String, tags: String, category: String, sourceUrl: String, remark: String) {
         val uris = pendingUris
         if (uris.isEmpty() || importing) return
         pendingUris = emptyList()
@@ -99,7 +99,7 @@ fun LibraryScreen(
             var failed = 0
             var firstError: String? = null
             uris.forEach { uri ->
-                val result = Repository.importUri(uri, description = description, tags = tags, category = category)
+                val result = Repository.importUri(uri, description = description, tags = tags, category = category, sourceUrl = sourceUrl, remark = remark)
                 when {
                     result.id > 0 && result.duplicate -> duplicate++
                     result.id > 0 -> added++
@@ -234,7 +234,7 @@ fun LibraryScreen(
             importKey = pendingUris,
             count = pendingUris.size,
             onDismiss = { pendingUris = emptyList() },
-            onConfirm = { description, tags, category -> importPending(description, tags, category) },
+            onConfirm = { description, tags, category, sourceUrl, remark -> importPending(description, tags, category, sourceUrl, remark) },
         )
     }
 }

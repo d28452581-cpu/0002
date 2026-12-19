@@ -130,6 +130,9 @@ object Capabilities {
         Capability("N-049", "人工确认后删重", "READY", "自动跳过重复，不自动删原件"),
         Capability("N-050", "笔记导出 PDF", "OFF", "可导出 Markdown/文本"),
         Capability("N-055", "联系人备份", "OFF", "本版未做"),
+        Capability("N-056", "合集与分组", "READY", "把一组图片、视频或文件建立为合集；成员仍独立存在，可单独浏览和搜索"),
+        Capability("N-057", "自定义条目字段", "READY", "作者、来源、地点、版本等可自行增删，不限制条数"),
+        Capability("N-058", "封面与视频缩略图", "READY", "文档/合集可选封面，视频首帧可作预览或封面"),
     )
 
     fun counts(): Triple<Int, Int, Int> {

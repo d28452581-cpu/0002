@@ -61,6 +61,7 @@ fun ToolsScreen(
     onOpenCategories: () -> Unit,
     onOpenTags: () -> Unit,
     onOpenTimeline: () -> Unit,
+    onOpenCollections: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenStatus: () -> Unit,
@@ -74,7 +75,7 @@ fun ToolsScreen(
         if (uris.isNotEmpty()) pendingUris = uris
     }
 
-    fun importPending(description: String, tags: String, category: String) {
+    fun importPending(description: String, tags: String, category: String, sourceUrl: String, remark: String) {
         val uris = pendingUris
         if (uris.isEmpty() || importing) return
         pendingUris = emptyList()
@@ -85,7 +86,7 @@ fun ToolsScreen(
             var failed = 0
             var firstError: String? = null
             uris.forEach { uri ->
-                val result = Repository.importUri(uri, description = description, tags = tags, category = category)
+                val result = Repository.importUri(uri, description = description, tags = tags, category = category, sourceUrl = sourceUrl, remark = remark)
                 when {
                     result.id > 0 && result.duplicate -> duplicate++
                     result.id > 0 -> added++
@@ -132,7 +133,7 @@ fun ToolsScreen(
                     runCatching { importLauncher.launch(arrayOf("*/*")) }
                         .onFailure { Toast.makeText(context, "无法打开文件选择器", Toast.LENGTH_SHORT).show() }
                 },
-                ToolAction("录音", "直接存入仓库", Icons.Outlined.Mic, onRecord),
+                ToolAction("录音", "直接收录", Icons.Outlined.Mic, onRecord),
                 ToolAction("存剪贴板", "保存当前文字", Icons.Outlined.ContentPaste, ::saveClipboard),
             ),
         ),
@@ -153,6 +154,7 @@ fun ToolsScreen(
                 ToolAction("分类", "无限层级目录", Icons.Outlined.Folder, onOpenCategories),
                 ToolAction("标签", "可分层标签", Icons.Outlined.Label, onOpenTags),
                 ToolAction("时间线", "按时间回看", Icons.Outlined.Timeline, onOpenTimeline),
+                ToolAction("合集", "把一组内容放在一起", Icons.Outlined.Folder, onOpenCollections),
                 ToolAction("提醒", "到点通知", Icons.Outlined.Notifications, onOpenReminders),
                 ToolAction("回收站", "恢复或清理", Icons.Outlined.Delete, onOpenTrash),
             ),
@@ -212,7 +214,7 @@ fun ToolsScreen(
             importKey = pendingUris,
             count = pendingUris.size,
             onDismiss = { pendingUris = emptyList() },
-            onConfirm = { description, tags, category -> importPending(description, tags, category) },
+            onConfirm = { description, tags, category, sourceUrl, remark -> importPending(description, tags, category, sourceUrl, remark) },
         )
     }
 }

@@ -3,6 +3,8 @@ package com.localhub.app.ui
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,8 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.localhub.app.data.Entry
+import com.localhub.app.data.EntryExtra
 import com.localhub.app.data.Repository
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -50,8 +56,17 @@ fun EntryInfoScreen(entryId: Long, onBack: () -> Unit) {
     var tags by remember(entryId) { mutableStateOf("") }
     var sourceUrl by remember(entryId) { mutableStateOf("") }
     var remark by remember(entryId) { mutableStateOf("") }
+    var customFields by remember(entryId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var addedAt by remember(entryId) { mutableStateOf(0L) }
     var saving by remember(entryId) { mutableStateOf(false) }
+
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val ok = Repository.setCoverFromUri(entryId, uri)
+            entry = runCatching { Repository.get(entryId) }.getOrNull()
+            Toast.makeText(context, if (ok) "封面已更新" else "封面保存失败", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(entryId) {
         val loadedEntry = runCatching { Repository.get(entryId) }.getOrNull()
@@ -63,6 +78,7 @@ fun EntryInfoScreen(entryId: Long, onBack: () -> Unit) {
             tags = e.tagList.joinToString(",")
             sourceUrl = e.sourceUrl
             remark = e.remark
+            customFields = e.customFields
             addedAt = e.effectiveAddedAt
         }
         loaded = true
@@ -94,13 +110,14 @@ fun EntryInfoScreen(entryId: Long, onBack: () -> Unit) {
                                     remark = remark,
                                     addedAt = addedAt,
                                 )
+                                val extraOk = if (ok) Repository.updateCustomFields(current.id, customFields) else false
                                 saving = false
                                 Toast.makeText(
                                     context,
-                                    if (ok) "信息已保存" else "保存失败，请查看急救日志",
+                                    if (ok && extraOk) "信息已保存" else "保存失败，请查看急救日志",
                                     Toast.LENGTH_SHORT,
                                 ).show()
-                                if (ok) onBack()
+                                if (ok && extraOk) onBack()
                             }
                         },
                     ) { Text(if (saving) "保存中" else "保存") }
@@ -189,6 +206,89 @@ fun EntryInfoScreen(entryId: Long, onBack: () -> Unit) {
                                 minLines = 4,
                                 maxLines = 10,
                             )
+                        }
+                    }
+                }
+
+                item { SectionTitle("自定义信息") }
+                item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "作者、来源、地点、版本等都可以自己加；不限制条数。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            )
+                            customFields.forEachIndexed { index, field ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    TextField(
+                                        value = field.first,
+                                        onValueChange = { value ->
+                                            customFields = customFields.toMutableList().also { it[index] = value to customFields[index].second }
+                                        },
+                                        modifier = Modifier.weight(0.85f),
+                                        label = { Text("名称") },
+                                        singleLine = true,
+                                    )
+                                    TextField(
+                                        value = field.second,
+                                        onValueChange = { value ->
+                                            customFields = customFields.toMutableList().also { it[index] = customFields[index].first to value }
+                                        },
+                                        modifier = Modifier.weight(1.4f),
+                                        label = { Text("内容") },
+                                        singleLine = true,
+                                    )
+                                    IconButton(onClick = {
+                                        customFields = customFields.toMutableList().also { it.removeAt(index) }
+                                    }) { Icon(Icons.Outlined.Delete, contentDescription = "删除") }
+                                }
+                            }
+                            TextButton(onClick = { customFields = customFields + ("" to "") }) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(end = 5.dp))
+                                Text("添加一条")
+                            }
+                        }
+                    }
+                }
+
+                item { SectionTitle("封面") }
+                item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (current.coverPath != null) {
+                                EntryThumb(current, Modifier.fillMaxWidth().height(160.dp))
+                            }
+                            Text(
+                                if (current.coverPath != null) "首页和详情会优先显示这张封面。" else "可选：为文档、合集或条目选一张封面；不设置也能正常使用。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { coverPicker.launch("image/*") }) { Text("选择图片") }
+                                if (current.type == Entry.TYPE_VIDEO) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val ok = Repository.useThumbnailAsCover(current.id)
+                                            entry = runCatching { Repository.get(current.id) }.getOrNull()
+                                            Toast.makeText(context, if (ok) "已使用视频首帧" else "暂时无法提取首帧", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }) { Text("用视频首帧") }
+                                }
+                                if (current.coverPath != null) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val ok = Repository.updateCoverPath(current.id, null)
+                                            entry = runCatching { Repository.get(current.id) }.getOrNull()
+                                            Toast.makeText(context, if (ok) "封面已清除" else "清除失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }) { Text("清除封面") }
+                                }
+                            }
                         }
                     }
                 }

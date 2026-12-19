@@ -19,6 +19,6 @@ class HubApp : Application() {
         runCatching { Repository.init(this) }
         runCatching { ModuleCatalog.install(this) }
         runCatching { Reminders.ensureChannel(this) }
-        AppLog.i("App", "本地仓启动完成")
+        AppLog.i("App", "粮仓启动完成")
     }
 }

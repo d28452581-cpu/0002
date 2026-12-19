@@ -82,6 +82,7 @@ fun DetailScreen(
     onEditInfo: (Long) -> Unit,
     onPlay: (Long) -> Unit,
     onViewImage: (Long) -> Unit,
+    onOpenEntry: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -90,9 +91,14 @@ fun DetailScreen(
     var showDelete by remember { mutableStateOf(false) }
     var showReminder by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Entry?>(null) }
+    var collectionMembers by remember { mutableStateOf<List<Entry>>(emptyList()) }
 
     LaunchedEffect(entryId, version) {
-        entry = runCatching { Repository.get(entryId) }.getOrNull()
+        val loaded = runCatching { Repository.get(entryId) }.getOrNull()
+        entry = loaded
+        collectionMembers = if (loaded?.isCollection == true) {
+            runCatching { Repository.collectionItems(loaded) }.getOrDefault(emptyList())
+        } else emptyList()
         runCatching { Repository.recordAccess(entryId) }
     }
 
@@ -174,6 +180,20 @@ fun DetailScreen(
                         }
                     }
                 }
+                if (e.isCollection) {
+                    item {
+                        SectionTitle("合集成员 · ${collectionMembers.size}", Modifier.padding(horizontal = 18.dp))
+                        if (collectionMembers.isEmpty()) {
+                            EmptyState("合集还是空的", "删除成员或内容被清理后会显示在这里")
+                        } else {
+                            Column {
+                                collectionMembers.forEach { member ->
+                                    EntryRow(member, onClick = { onOpenEntry(member.id) })
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -195,6 +215,9 @@ fun DetailScreen(
                             if (e.description.isNotBlank()) MetaRow("描述", e.description)
                             if (e.sourceUrl.isNotBlank()) MetaRow("链接", e.sourceUrl)
                             if (e.remark.isNotBlank()) MetaRow("备注", e.remark)
+                            e.customFields.forEach { (key, value) ->
+                                if (key.isNotBlank() || value.isNotBlank()) MetaRow(key.ifBlank { "信息" }, value)
+                            }
                         }
                     }
                 }
@@ -291,7 +314,24 @@ private fun HeroPreview(e: Entry, onPlay: () -> Unit, onViewImage: () -> Unit) {
                 )
             }
         }
-        e.type == Entry.TYPE_VIDEO || e.type == Entry.TYPE_AUDIO -> {
+        e.type == Entry.TYPE_VIDEO -> {
+            GlassCard(Modifier.fillMaxWidth().padding(16.dp), onClick = onPlay) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(18.dp))) {
+                        EntryThumb(e, Modifier.fillMaxSize(), showPlay = true)
+                    }
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.PlayArrow, contentDescription = "播放", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("视频 · 点击播放", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        }
+                    }
+                }
+            }
+        }
+        e.type == Entry.TYPE_AUDIO -> {
             GlassCard(Modifier.fillMaxWidth().padding(16.dp), onClick = onPlay) {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
@@ -301,8 +341,8 @@ private fun HeroPreview(e: Entry, onPlay: () -> Unit, onViewImage: () -> Unit) {
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
-                        Text(if (e.type == Entry.TYPE_VIDEO) "视频 · 点击播放" else "音频 · 点击播放",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        Text("音频 · 点击播放", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }
                 }
             }
@@ -314,6 +354,22 @@ private fun HeroPreview(e: Entry, onPlay: () -> Unit, onViewImage: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Text(e.content.take(240).ifBlank { "空笔记" }, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        e.coverPath != null -> {
+            GlassCard(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(18.dp))) {
+                        EntryThumb(e, Modifier.fillMaxSize())
+                    }
+                    Text(
+                        e.title,
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

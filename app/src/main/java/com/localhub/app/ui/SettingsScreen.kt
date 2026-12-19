@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,6 +84,7 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onBack: (() -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,7 +142,7 @@ fun SettingsScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("设置", onBack = onBack)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item { SectionTitle("外观") }
             item {
                 GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -235,7 +238,7 @@ fun SettingsScreen(
             item {
                 GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), onClick = {
                     if (!backupRunning) {
-                        val name = "本地仓备份_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date()) + ".zip"
+                        val name = "粮仓备份_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date()) + ".zip"
                         runCatching { backupLauncher.launch(name) }
                     }
                 }) {
@@ -282,7 +285,7 @@ fun SettingsScreen(
                         .onFailure { Toast.makeText(context, "无法打开急救入口", Toast.LENGTH_SHORT).show() }
                 })
             }
-            item { SettingsNavRow("关于", "本地仓 1.0.1", Icons.Outlined.Info, { showAbout = true }) }
+            item { SettingsNavRow("关于", "粮仓 1.1.0", Icons.Outlined.Info, { showAbout = true }) }
             item {
                 Text("共登记 ${Capabilities.list.size} 项能力；本地数据默认不上传。",
                     Modifier.padding(20.dp), style = MaterialTheme.typography.labelSmall,
@@ -305,9 +308,9 @@ fun SettingsScreen(
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
-            title = { Text("关于本地仓") },
+            title = { Text("关于粮仓") },
             text = {
-                Text("本地仓 1.0.1\n\n所有内容存在本机，索引与标签可重建。数据层失败会隔离并写日志，急救入口独立进程运行；界面渲染异常仍可能终止主进程。\n\n隐私空间是 PIN 隐藏与私有目录隔离，不是加密；隐私条目不会出现在普通列表、搜索和备份中。")
+                Text("粮仓 1.1.0\n\n所有内容存在本机，索引与标签可重建。数据层失败会隔离并写日志，急救入口独立进程运行；界面渲染异常仍可能终止主进程。\n\n隐私空间是 PIN 隐藏与私有目录隔离，不是加密；隐私条目不会出现在普通列表、搜索和备份中。")
             },
             confirmButton = { TextButton(onClick = { showAbout = false }) { Text("知道了") } },
         )

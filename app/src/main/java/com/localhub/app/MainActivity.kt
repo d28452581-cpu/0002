@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Folder
@@ -49,6 +50,7 @@ import com.localhub.app.data.Repository
 import com.localhub.app.ui.BackgroundContainer
 import com.localhub.app.ui.CapabilitiesScreen
 import com.localhub.app.ui.CategoriesScreen
+import com.localhub.app.ui.CollectionsScreen
 import com.localhub.app.ui.DetailScreen
 import com.localhub.app.ui.EntryInfoScreen
 import com.localhub.app.ui.HomeScreen
@@ -162,6 +164,7 @@ sealed interface Screen {
     data class Library(val type: String? = null, val category: String? = null) : Screen
     data object Notes : Screen
     data object Tools : Screen
+    data object Collections : Screen
     data object Settings : Screen
     data class Editor(val id: Long?) : Screen
     data class Detail(val id: Long) : Screen
@@ -184,6 +187,7 @@ sealed interface Screen {
 private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit, onExit: () -> Unit) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     val current = stack.last()
+    val settingsListState = rememberLazyListState()
     val openId by entryToOpen.collectAsState()
     val view = LocalView.current
     val settings by SettingsRepository.state.collectAsState()
@@ -234,9 +238,9 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
             if (stack.size == 1) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), tonalElevation = 0.dp) {
                     val roots = listOf(
-                        Triple(Screen.Home, "首页", Icons.Outlined.Home),
-                        Triple(Screen.Search(), "搜索", Icons.Outlined.Search),
                         Triple(Screen.Library(), "资料", Icons.Outlined.Folder),
+                        Triple(Screen.Search(), "搜索", Icons.Outlined.Search),
+                        Triple(Screen.Home, "首页", Icons.Outlined.Home),
                         Triple(Screen.Tools, "功能", Icons.Outlined.Apps),
                         Triple(Screen.Settings, "设置", Icons.Outlined.Settings),
                     )
@@ -263,7 +267,6 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                     HomeScreen(
                         onOpenEntry = { push(Screen.Detail(it)) },
                         onOpenSearch = { push(Screen.Search()) },
-                        onOpenSettings = { goRoot(Screen.Settings) },
                         onOpenTools = { goRoot(Screen.Tools) },
                     )
                 }
@@ -295,6 +298,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                         onOpenCategories = { push(Screen.Categories) },
                         onOpenTags = { push(Screen.Tags) },
                         onOpenTimeline = { push(Screen.Timeline) },
+                        onOpenCollections = { push(Screen.Collections) },
                         onOpenTrash = { push(Screen.Trash) },
                         onOpenReminders = { push(Screen.Reminders) },
                         onOpenStatus = { push(Screen.Status) },
@@ -307,6 +311,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                         onOpenLogs = { push(Screen.Logs) },
                         onOpenPrivacy = { push(Screen.Privacy) },
                         onBack = if (stack.size > 1) ({ pop() }) else null,
+                        listState = settingsListState,
                     )
                 }
                 is Screen.Editor -> SafeContent("editor") {
@@ -320,6 +325,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                         onEditInfo = { push(Screen.Info(it)) },
                         onPlay = { push(Screen.Player(it)) },
                         onViewImage = { push(Screen.Viewer(it)) },
+                        onOpenEntry = { push(Screen.Detail(it)) },
                     )
                 }
                 is Screen.Info -> SafeContent("entry-info") {
@@ -338,6 +344,9 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                 Screen.Tags -> SafeContent("tags") { TagsScreen(onOpenTag = { tag -> push(Screen.Search(tag)) }, onBack = { pop() }) }
                 Screen.Categories -> SafeContent("categories") {
                     CategoriesScreen(onOpenCategory = { category -> push(Screen.Library(category = category)) }, onBack = { pop() })
+                }
+                Screen.Collections -> SafeContent("collections") {
+                    CollectionsScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() })
                 }
                 Screen.Timeline -> SafeContent("timeline") { TimelineScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
                 Screen.Trash -> SafeContent("trash") { TrashScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() }) }
