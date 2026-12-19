@@ -53,6 +53,14 @@ object EntryExtra {
 
     fun coverPath(raw: String): String? = objectOf(raw).optString("coverPath").trim().takeIf { it.isNotEmpty() }
 
+    fun iconKey(raw: String): String? = objectOf(raw).optString("iconKey").trim().takeIf { it.isNotEmpty() }
+
+    fun withIconKey(raw: String, key: String?): String {
+        val obj = objectOf(raw)
+        if (key.isNullOrBlank()) obj.remove("iconKey") else obj.put("iconKey", key)
+        return obj.toString()
+    }
+
     fun withCoverPath(raw: String, path: String?): String {
         val obj = objectOf(raw)
         if (path.isNullOrBlank()) obj.remove("coverPath") else obj.put("coverPath", path)

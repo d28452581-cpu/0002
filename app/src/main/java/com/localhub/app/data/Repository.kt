@@ -734,6 +734,21 @@ object Repository {
         }.onFailure { AppLog.w("Repo", "更新封面失败 id=$id", it) }.getOrDefault(false)
     }
 
+    suspend fun updateIconKey(id: Long, key: String?): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val entry = get(id) ?: return@runCatching false
+            val extra = EntryExtra.withIconKey(entry.extra, key)
+            val changed = db.writableDatabase.update(
+                "entries",
+                ContentValues().apply { put("extra", extra); put("updated_at", System.currentTimeMillis()) },
+                "id = ?",
+                arrayOf(id.toString()),
+            )
+            if (changed > 0) bump()
+            changed > 0
+        }.onFailure { AppLog.w("Repo", "更新图标失败 id=$id", it) }.getOrDefault(false)
+    }
+
     /** 合集只保存成员关系，不复制也不删除成员文件；成员仍可独立浏览。 */
     suspend fun createCollection(
         title: String,
@@ -784,6 +799,16 @@ object Repository {
             if (target.length() <= 0L) return@runCatching false
             updateCoverPath(entry.id, target.absolutePath)
         }.onFailure { AppLog.w("Repo", "设置封面失败 id=$id", it) }.getOrDefault(false)
+    }
+
+    /** 按播放位置抽帧作封面；失败不影响视频本身。 */
+    suspend fun saveVideoFrameAsCover(id: Long, timeMs: Long): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val entry = get(id) ?: return@runCatching false
+            if (entry.type != Entry.TYPE_VIDEO) return@runCatching false
+            val frame = ThumbnailStore.frame(context, entry, timeMs) ?: return@runCatching false
+            updateCoverPath(entry.id, frame.absolutePath)
+        }.onFailure { AppLog.w("Repo", "保存视频取帧失败 id=$id", it) }.getOrDefault(false)
     }
 
     /** 视频条目可直接使用已经生成的首帧作为封面。 */

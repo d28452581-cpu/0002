@@ -135,16 +135,24 @@ fun EmptyState(title: String, hint: String, modifier: Modifier = Modifier, actio
     }
 }
 
-fun entryIcon(type: String): ImageVector = when (type) {
-    Entry.TYPE_NOTE -> Icons.Outlined.Article
-    Entry.TYPE_MEMO -> Icons.Outlined.Description
-    Entry.TYPE_IMAGE -> Icons.Outlined.Image
-    Entry.TYPE_VIDEO -> Icons.Outlined.Movie
-    Entry.TYPE_AUDIO -> Icons.Outlined.Audiotrack
-    Entry.TYPE_DOCUMENT -> Icons.Outlined.Description
-    Entry.TYPE_LINK -> Icons.Outlined.Article
-    Entry.TYPE_COLLECTION -> Icons.Outlined.Folder
-    else -> Icons.Outlined.Folder
+fun entryIcon(type: String, custom: String? = null): ImageVector = when (custom) {
+    "folder" -> Icons.Outlined.Folder
+    "image" -> Icons.Outlined.Image
+    "movie" -> Icons.Outlined.Movie
+    "document" -> Icons.Outlined.Description
+    "audio" -> Icons.Outlined.Audiotrack
+    "star" -> Icons.Outlined.Star
+    else -> when (type) {
+        Entry.TYPE_NOTE -> Icons.Outlined.Article
+        Entry.TYPE_MEMO -> Icons.Outlined.Description
+        Entry.TYPE_IMAGE -> Icons.Outlined.Image
+        Entry.TYPE_VIDEO -> Icons.Outlined.Movie
+        Entry.TYPE_AUDIO -> Icons.Outlined.Audiotrack
+        Entry.TYPE_DOCUMENT -> Icons.Outlined.Description
+        Entry.TYPE_LINK -> Icons.Outlined.Article
+        Entry.TYPE_COLLECTION -> Icons.Outlined.Folder
+        else -> Icons.Outlined.Folder
+    }
 }
 
 @Composable
@@ -156,7 +164,7 @@ fun EntryRow(entry: Entry, onClick: () -> Unit, trailing: @Composable () -> Unit
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(entryIcon(entry.type), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                Icon(entryIcon(entry.type, entry.iconKey), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +226,7 @@ fun EntryThumb(
             )
         } else {
             Icon(
-                entryIcon(entry.type),
+                entryIcon(entry.type, entry.iconKey),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(34.dp),

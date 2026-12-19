@@ -62,6 +62,7 @@ import com.localhub.app.ui.NoteEditorScreen
 import com.localhub.app.ui.NotesScreen
 import com.localhub.app.ui.PlayerScreen
 import com.localhub.app.ui.PrivacyScreen
+import com.localhub.app.ui.ReaderScreen
 import com.localhub.app.ui.RecordScreen
 import com.localhub.app.ui.RemindersScreen
 import com.localhub.app.ui.SafeContent
@@ -171,6 +172,7 @@ sealed interface Screen {
     data class Info(val id: Long) : Screen
     data class Player(val id: Long) : Screen
     data class Viewer(val id: Long) : Screen
+    data class Reader(val id: Long) : Screen
     data object Record : Screen
     data object Status : Screen
     data object Capabilities : Screen
@@ -326,6 +328,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                         onPlay = { push(Screen.Player(it)) },
                         onViewImage = { push(Screen.Viewer(it)) },
                         onOpenEntry = { push(Screen.Detail(it)) },
+                        onRead = { push(Screen.Reader(it)) },
                     )
                 }
                 is Screen.Info -> SafeContent("entry-info") {
@@ -333,6 +336,7 @@ private fun HubRoot(entryToOpen: MutableStateFlow<Long?>, onConsumed: () -> Unit
                 }
                 is Screen.Player -> SafeContent("player") { PlayerScreen(current.id) { pop() } }
                 is Screen.Viewer -> SafeContent("viewer") { ImageViewerScreen(current.id) { pop() } }
+                is Screen.Reader -> SafeContent("reader") { ReaderScreen(current.id) { pop() } }
                 Screen.Record -> SafeContent("record") {
                     RecordScreen(onOpenEntry = { push(Screen.Detail(it)) }, onBack = { pop() })
                 }

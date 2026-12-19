@@ -40,6 +40,7 @@ data class Entry(
     val customFields: List<Pair<String, String>> get() = EntryExtra.customFields(extra)
     val groupIds: List<Long> get() = EntryExtra.groupIds(extra)
     val coverPath: String? get() = EntryExtra.coverPath(extra)
+    val iconKey: String? get() = EntryExtra.iconKey(extra)
 
     companion object {
         const val TYPE_NOTE = "note"

@@ -12,6 +12,26 @@ object ThumbnailStore {
     fun file(context: Context, entryId: Long): File = File(context.filesDir, "thumbnails").apply { runCatching { mkdirs() } }
         .let { File(it, "$entryId.jpg") }
 
+    fun frame(context: Context, entry: Entry, timeMs: Long): File? {
+        val source = entry.filePath?.let(::File) ?: return null
+        if (!source.exists()) return null
+        val dir = File(context.filesDir, "covers").apply { runCatching { mkdirs() } }
+        val target = File(dir, "frame_${entry.id}_${timeMs.coerceAtLeast(0L)}.jpg")
+        return runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(source.absolutePath)
+                val bitmap = retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: retriever.frameAtTime
+                    ?: return@runCatching null
+                FileOutputStream(target).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out) }
+                if (target.length() > 0L) target else null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }.onFailure { AppLog.w("Thumbnail", "抽取视频画面失败 #${entry.id}", it) }.getOrNull()
+    }
+
     fun existing(context: Context, entry: Entry): File? {
         val target = file(context, entry.id)
         if (target.exists() && target.length() > 0L) return target

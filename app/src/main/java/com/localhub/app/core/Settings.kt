@@ -19,6 +19,7 @@ data class AppSettings(
     val backgroundBlur: Int = 0,
     val publicStorage: Boolean = false,
     val safeMode: Boolean = false,
+    val floatingOverlay: Boolean = false,
     val backgroundVersion: Int = 0,
 )
 
@@ -46,6 +47,7 @@ object SettingsRepository {
                 backgroundBlur = prefs.getInt("background_blur", 0).coerceIn(0, 25),
                 publicStorage = prefs.getBoolean("public_storage", false),
                 safeMode = prefs.getBoolean("safe_mode", false),
+                floatingOverlay = prefs.getBoolean("floating_overlay", false),
                 backgroundVersion = prefs.getInt("background_version", 0),
             )
         }.getOrElse {
@@ -65,6 +67,7 @@ object SettingsRepository {
                 putInt("background_blur", s.backgroundBlur)
                 putBoolean("public_storage", s.publicStorage)
                 putBoolean("safe_mode", s.safeMode)
+                putBoolean("floating_overlay", s.floatingOverlay)
                 putInt("background_version", s.backgroundVersion)
             }.apply()
         }.onFailure { AppLog.w("Settings", "保存设置失败", it) }
@@ -84,4 +87,5 @@ object SettingsRepository {
     fun setBlur(value: Int) = update { it.copy(backgroundBlur = value.coerceIn(0, 25)) }
     fun setPublicStorage(value: Boolean) = update { it.copy(publicStorage = value) }
     fun setSafeMode(value: Boolean) = update { it.copy(safeMode = value) }
+    fun setFloatingOverlay(value: Boolean) = update { it.copy(floatingOverlay = value) }
 }

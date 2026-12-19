@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.localhub.app.RescueActivity
+import com.localhub.app.FloatingCaptureService
 import com.localhub.app.core.AppSettings
 import com.localhub.app.core.Capabilities
 import com.localhub.app.core.SettingsRepository
@@ -119,6 +121,17 @@ fun SettingsScreen(
                 SettingsRepository.setBackground(newPath)
                 Toast.makeText(context, "背景图已应用", Toast.LENGTH_SHORT).show()
             } else Toast.makeText(context, "背景图设置失败，已保留原背景", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) {
+            SettingsRepository.setFloatingOverlay(true)
+            FloatingCaptureService.start(context)
+            Toast.makeText(context, "悬浮入口已开启", Toast.LENGTH_SHORT).show()
+        } else {
+            SettingsRepository.setFloatingOverlay(false)
+            Toast.makeText(context, "没有获得叠加显示权限", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -276,6 +289,39 @@ fun SettingsScreen(
             item { SettingsNavRow("隐私空间", "PIN 隐藏与私有目录隔离，不是加密", Icons.Outlined.Shield, onOpenPrivacy) }
 
             item { SectionTitle("系统") }
+            item {
+                GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text("悬浮入口", style = MaterialTheme.typography.titleMedium)
+                            Text("从别的应用回来时保留一个可拖动小球；需要叠加显示权限，不读取屏幕内容", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        }
+                        Switch(
+                            checked = settings.floatingOverlay,
+                            onCheckedChange = { checked ->
+                                if (!checked) {
+                                    SettingsRepository.setFloatingOverlay(false)
+                                    FloatingCaptureService.stop(context)
+                                } else if (Settings.canDrawOverlays(context)) {
+                                    SettingsRepository.setFloatingOverlay(true)
+                                    FloatingCaptureService.start(context)
+                                } else {
+                                    runCatching {
+                                        overlayLauncher.launch(Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ))
+                                    }.onFailure {
+                                        Toast.makeText(context, "无法打开叠加显示设置", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
             item { SettingsNavRow("状态", "条目、索引与存储概况", Icons.Outlined.BarChart, onOpenStatus) }
             item { SettingsNavRow("能力清单", "已实现 / 部分 / 预留 / 不做", Icons.Outlined.Article, onOpenCapabilities) }
             item { SettingsNavRow("日志", "查看、复制运行日志", Icons.Outlined.BugReport, onOpenLogs) }

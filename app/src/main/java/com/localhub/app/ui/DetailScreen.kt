@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
@@ -83,6 +84,7 @@ fun DetailScreen(
     onPlay: (Long) -> Unit,
     onViewImage: (Long) -> Unit,
     onOpenEntry: (Long) -> Unit,
+    onRead: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -138,6 +140,8 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (e.isNote) ActionTile("编辑", Icons.Outlined.Edit) { onEdit(e.id) }
+                        if (e.content.isNotBlank() && (e.isNote || e.type == Entry.TYPE_DOCUMENT))
+                            ActionTile("阅读", Icons.Outlined.Article) { onRead(e.id) }
                         if (!e.isNote && (e.type == Entry.TYPE_VIDEO || e.type == Entry.TYPE_AUDIO))
                             ActionTile("播放", Icons.Outlined.PlayArrow) { onPlay(e.id) }
                         if (e.type != Entry.TYPE_VIDEO && e.type != Entry.TYPE_AUDIO && !e.isNote)
@@ -376,7 +380,7 @@ private fun HeroPreview(e: Entry, onPlay: () -> Unit, onViewImage: () -> Unit) {
         else -> {
             GlassCard(Modifier.fillMaxWidth().padding(16.dp)) {
                 Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(entryIcon(e.type), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                    Icon(entryIcon(e.type, e.iconKey), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(10.dp))
                     Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))

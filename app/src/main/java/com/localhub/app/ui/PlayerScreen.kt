@@ -41,6 +41,7 @@ import androidx.core.content.FileProvider
 import com.localhub.app.data.Entry
 import com.localhub.app.data.Repository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -59,7 +60,7 @@ fun PlayerScreen(entryId: Long, onBack: () -> Unit) {
         } else if (!File(e.filePath).exists()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("原文件已被移动或删除") }
         } else if (e.type == Entry.TYPE_VIDEO) {
-            VideoPlayer(File(e.filePath))
+            VideoPlayer(File(e.filePath), e.id)
         } else {
             AudioPlayer(File(e.filePath), e.title)
         }
@@ -67,9 +68,11 @@ fun PlayerScreen(entryId: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun VideoPlayer(file: File) {
+private fun VideoPlayer(file: File, entryId: Long) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var extracting by remember { mutableStateOf(false) }
     DisposableEffect(file) {
         onDispose { runCatching { videoView?.stopPlayback() } }
     }
@@ -94,6 +97,23 @@ private fun VideoPlayer(file: File) {
             },
             modifier = Modifier.fillMaxSize(),
         )
+        androidx.compose.material3.Button(
+            onClick = {
+                if (extracting) return@Button
+                val at = videoView?.currentPosition?.toLong() ?: 0L
+                extracting = true
+                scope.launch {
+                    val ok = Repository.saveVideoFrameAsCover(entryId, at)
+                    extracting = false
+                    android.widget.Toast.makeText(
+                        context,
+                        if (ok) "已把当前画面设为封面" else "抽帧失败，视频仍可播放",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+        ) { Text(if (extracting) "处理中" else "截当前帧") }
     }
 }
 

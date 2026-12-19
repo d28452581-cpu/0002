@@ -293,6 +293,42 @@ fun EntryInfoScreen(entryId: Long, onBack: () -> Unit) {
                     }
                 }
 
+                item { SectionTitle("图标") }
+                item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "给条目换一个更容易辨认的图标；不设置就按类型显示。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    null to "默认",
+                                    "folder" to "文件夹",
+                                    "image" to "图片",
+                                    "movie" to "视频",
+                                    "document" to "文档",
+                                    "audio" to "音频",
+                                    "star" to "星标",
+                                ).chunked(4).forEach { row ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        row.forEach { (key, label) ->
+                                            TagChip(label, current.iconKey == key) {
+                                                scope.launch {
+                                                    val ok = Repository.updateIconKey(current.id, key)
+                                                    entry = runCatching { Repository.get(current.id) }.getOrNull()
+                                                    if (!ok) Toast.makeText(context, "图标保存失败", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item { SectionTitle("时间与来源") }
                 item {
                     GlassCard(Modifier.fillMaxWidth()) {
