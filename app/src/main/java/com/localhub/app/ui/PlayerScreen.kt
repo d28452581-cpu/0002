@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +125,7 @@ private fun AudioPlayer(file: File, title: String) {
     var playing by remember { mutableStateOf(false) }
     var duration by remember { mutableStateOf(0) }
     var position by remember { mutableStateOf(0) }
+    var speed by remember { mutableStateOf(1f) }
     var error by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(file) {
@@ -132,6 +134,7 @@ private fun AudioPlayer(file: File, title: String) {
             mp.setDataSource(file.absolutePath)
             mp.prepare()
             duration = mp.duration.coerceAtLeast(0)
+            runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed) }
             mp.setOnCompletionListener { playing = false; position = 0 }
         }.onFailure { error = it.message; AppLogAudio("加载音频失败", it) }
         player = mp
@@ -173,6 +176,17 @@ private fun AudioPlayer(file: File, title: String) {
             Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall)
         }
         Spacer(Modifier.height(10.dp))
+        TextButton(onClick = {
+            val next = when (speed) {
+                1f -> 1.25f
+                1.25f -> 1.5f
+                1.5f -> 2f
+                else -> 1f
+            }
+            speed = next
+            runCatching { player?.playbackParams = player!!.playbackParams.setSpeed(next) }
+                .onFailure { error = it.message }
+        }) { Text("播放速度 ${if (speed == 1f) "1.0" else speed}x") }
         IconButton(
             onClick = {
                 val mp = player ?: return@IconButton

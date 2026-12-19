@@ -37,6 +37,7 @@ fun PrivacyScreen(onOpenEntry: (Long) -> Unit, onBack: () -> Unit) {
     var hasPin by remember { mutableStateOf(PrivacyManager.hasPin()) }
     var unlocked by remember { mutableStateOf(PrivacyManager.isUnlocked()) }
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
 
     LaunchedEffect(version, unlocked, hasPin) {
         entries = if (hasPin && unlocked) {
@@ -70,12 +71,28 @@ fun PrivacyScreen(onOpenEntry: (Long) -> Unit, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
                     )
                 }
-                if (entries.isEmpty()) {
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("搜索隐私内容") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                val filtered = entries.filter { e ->
+                    query.isBlank() || listOf(e.title, e.description, e.remark, e.tags, e.categoryPath, e.content)
+                        .any { it.contains(query, ignoreCase = true) }
+                }
+                if (filtered.isEmpty()) {
                     item {
-                        EmptyState("隐私空间是空的", "在任意条目详情点“移入隐私”")
+                        EmptyState(
+                            if (entries.isEmpty()) "隐私空间是空的" else "没有匹配内容",
+                            if (entries.isEmpty()) "在任意条目详情点“移入隐私”" else "换个关键词试试",
+                        )
                     }
                 } else {
-                    items(entries, key = { it.id }) { entry ->
+                    items(filtered, key = { it.id }) { entry ->
                         EntryRow(entry, onClick = { onOpenEntry(entry.id) })
                     }
                 }

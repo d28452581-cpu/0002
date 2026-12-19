@@ -30,12 +30,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +80,14 @@ fun LibraryScreen(
     var scanning by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var pendingUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var batchEditOpen by remember { mutableStateOf(false) }
+    var deleteConfirmOpen by remember { mutableStateOf(false) }
+
+    fun toggleSelection(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
 
     LaunchedEffect(selectedType, selectedCategory, version) {
         entries = runCatching { Repository.list(selectedType, category = selectedCategory) }.getOrDefault(emptyList())
@@ -135,24 +147,32 @@ fun LibraryScreen(
             },
             onBack = onBack,
             actions = {
-                IconButton(onClick = { runCatching { importLauncher.launch(arrayOf("*/*")) } }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "导入")
-                }
-                IconButton(onClick = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !hasAllFiles(context)) {
-                        runCatching {
-                            permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
-                        }.onFailure { Toast.makeText(context, "无法打开授权页，仍可使用导入", Toast.LENGTH_SHORT).show() }
-                    } else {
-                        scope.launch {
-                            scanning = true
-                            val count = Repository.addScannedFiles()
-                            scanning = false
-                            Toast.makeText(context, "扫描完成，新增 $count 条", Toast.LENGTH_SHORT).show()
-                        }
+                if (selectionMode) {
+                    TextButton(onClick = {
+                        selectionMode = false
+                        selectedIds = emptySet()
+                    }) { Text("完成") }
+                } else {
+                    TextButton(onClick = { selectionMode = true }) { Text("选择") }
+                    IconButton(onClick = { runCatching { importLauncher.launch(arrayOf("*/*")) } }) {
+                        Icon(Icons.Outlined.Add, contentDescription = "导入")
                     }
-                }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "扫描公共目录")
+                    IconButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !hasAllFiles(context)) {
+                            runCatching {
+                                permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
+                            }.onFailure { Toast.makeText(context, "无法打开授权页，仍可使用导入", Toast.LENGTH_SHORT).show() }
+                        } else {
+                            scope.launch {
+                                scanning = true
+                                val count = Repository.addScannedFiles()
+                                scanning = false
+                                Toast.makeText(context, "扫描完成，新增 $count 条", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "扫描公共目录")
+                    }
                 }
             },
         )
@@ -179,6 +199,30 @@ fun LibraryScreen(
                 }
             }
         }
+        if (selectionMode) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("已选 ${selectedIds.size}", style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = {
+                    selectedIds = if (selectedIds.size == entries.size) emptySet() else entries.map { it.id }.toSet()
+                }) { Text(if (selectedIds.size == entries.size) "取消全选" else "全选") }
+                TextButton(onClick = { if (selectedIds.isNotEmpty()) batchEditOpen = true }, enabled = selectedIds.isNotEmpty()) { Text("标签/分类") }
+                TextButton(onClick = {
+                    if (selectedIds.isEmpty()) return@TextButton
+                    scope.launch {
+                        var ok = 0
+                        selectedIds.forEach { if (Repository.setPrivate(it, true)) ok++ }
+                        Toast.makeText(context, "已移入隐私 $ok 条", Toast.LENGTH_SHORT).show()
+                        selectedIds = emptySet()
+                        selectionMode = false
+                    }
+                }, enabled = selectedIds.isNotEmpty()) { Text("移入隐私") }
+                TextButton(onClick = { if (selectedIds.isNotEmpty()) deleteConfirmOpen = true }, enabled = selectedIds.isNotEmpty()) { Text("删除") }
+            }
+        }
         if (scanning || importing) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.padding(end = 10.dp), strokeWidth = 2.dp)
@@ -197,7 +241,7 @@ fun LibraryScreen(
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onOpenEntry(entry.id) },
+                            .clickable { if (selectionMode) toggleSelection(entry.id) else onOpenEntry(entry.id) },
                     ) {
                         if (entry.filePath != null) {
                             AsyncImage(
@@ -208,6 +252,13 @@ fun LibraryScreen(
                             )
                         } else {
                             Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.align(Alignment.Center))
+                        }
+                        if (selectionMode) {
+                            Checkbox(
+                                checked = entry.id in selectedIds,
+                                onCheckedChange = { toggleSelection(entry.id) },
+                                modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
+                            )
                         }
                     }
                 }
@@ -222,7 +273,16 @@ fun LibraryScreen(
                     }
                 } else {
                     items(entries, key = { it.id }) { entry ->
-                        EntryRow(entry, onClick = { onOpenEntry(entry.id) })
+                        EntryRow(
+                            entry,
+                            onClick = { if (selectionMode) toggleSelection(entry.id) else onOpenEntry(entry.id) },
+                            trailing = {
+                                if (selectionMode) Checkbox(
+                                    checked = entry.id in selectedIds,
+                                    onCheckedChange = { toggleSelection(entry.id) },
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -237,6 +297,87 @@ fun LibraryScreen(
             onConfirm = { description, tags, category, sourceUrl, remark -> importPending(description, tags, category, sourceUrl, remark) },
         )
     }
+
+    if (batchEditOpen) {
+        BatchMetadataDialog(
+            count = selectedIds.size,
+            onDismiss = { batchEditOpen = false },
+            onApply = { tags, category ->
+                val ids = selectedIds.toList()
+                batchEditOpen = false
+                scope.launch {
+                    var ok = 0
+                    ids.forEach { id ->
+                        val e = runCatching { Repository.get(id) }.getOrNull() ?: return@forEach
+                        val mergedTags = if (tags.isBlank()) e.tags else listOf(e.tags, tags).filter { it.isNotBlank() }.joinToString(",")
+                        val finalCategory = category.ifBlank { e.category }
+                        if (Repository.updateMetadata(id, e.description, mergedTags, finalCategory)) ok++
+                    }
+                    Toast.makeText(context, "已更新 $ok 条", Toast.LENGTH_SHORT).show()
+                    selectedIds = emptySet()
+                    selectionMode = false
+                }
+            },
+        )
+    }
+
+    if (deleteConfirmOpen) {
+        AlertDialog(
+            onDismissRequest = { deleteConfirmOpen = false },
+            title = { Text("移入回收站？") },
+            text = { Text("将把选中的 ${selectedIds.size} 条移入回收站，不会立刻删除原文件。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = selectedIds.toList()
+                    deleteConfirmOpen = false
+                    scope.launch {
+                        ids.forEach { Repository.moveToTrash(it) }
+                        Toast.makeText(context, "已移入回收站 ${ids.size} 条", Toast.LENGTH_SHORT).show()
+                        selectedIds = emptySet()
+                        selectionMode = false
+                    }
+                }) { Text("移入回收站") }
+            },
+            dismissButton = { TextButton(onClick = { deleteConfirmOpen = false }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun BatchMetadataDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onApply: (String, String) -> Unit,
+) {
+    var tags by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量编辑 $count 条") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("追加标签，逗号分隔") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("分类路径，留空则不改") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("标签会追加到原有标签，不会覆盖；分类留空保持原值。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onApply(tags, category) }) { Text("应用") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 private fun hasAllFiles(context: android.content.Context): Boolean =
