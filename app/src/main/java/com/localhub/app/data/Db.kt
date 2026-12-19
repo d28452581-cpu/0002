@@ -36,6 +36,8 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
               favorite INTEGER NOT NULL DEFAULT 0,
               source TEXT NOT NULL DEFAULT '',
               tags TEXT NOT NULL DEFAULT '',
+              description TEXT NOT NULL DEFAULT '',
+              category TEXT NOT NULL DEFAULT '',
               extra TEXT NOT NULL DEFAULT '',
               progress REAL NOT NULL DEFAULT 0,
               reminder_at INTEGER,
@@ -87,11 +89,19 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
                 db.execSQL("ALTER TABLE entries ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0")
             }.onFailure { AppLog.e("DB", "隐私字段迁移失败", it) }
         }
+        if (oldVersion < 3) {
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            }.onFailure { AppLog.e("DB", "描述字段迁移失败", it) }
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+            }.onFailure { AppLog.e("DB", "分类字段迁移失败", it) }
+        }
     }
 
     companion object {
         const val NAME = "hub.db"
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 
@@ -113,6 +123,8 @@ fun Cursor.toEntry(): Entry {
         favorite = getInt(col("favorite")) != 0,
         source = getString(col("source")).orEmpty(),
         tags = getString(col("tags")).orEmpty(),
+        description = getString(col("description")).orEmpty(),
+        category = getString(col("category")).orEmpty(),
         extra = getString(col("extra")).orEmpty(),
         progress = getFloat(col("progress")),
         reminderAt = if (isNull(col("reminder_at"))) null else getLong(col("reminder_at")),
@@ -137,6 +149,8 @@ fun Entry.toValues(): ContentValues = ContentValues().apply {
     put("favorite", if (favorite) 1 else 0)
     put("source", source)
     put("tags", tags)
+    put("description", description)
+    put("category", category)
     put("extra", extra)
     put("progress", progress)
     put("reminder_at", reminderAt)

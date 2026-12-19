@@ -68,18 +68,53 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
     val version by Repository.version.collectAsState()
     var selectedType by remember(initialType) { mutableStateOf(initialType) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    var categories by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var pendingUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
-    LaunchedEffect(selectedType, version) {
-        entries = runCatching { Repository.list(selectedType) }.getOrDefault(emptyList())
+    LaunchedEffect(selectedType, selectedCategory, version) {
+        entries = runCatching { Repository.list(selectedType, category = selectedCategory) }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(version) {
+        categories = runCatching { Repository.allCategories() }.getOrDefault(emptyList())
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
+        if (uris.isNotEmpty()) pendingUris = uris
+    }
+
+    fun importPending(description: String, tags: String, category: String) {
+        val uris = pendingUris
+        if (uris.isEmpty() || importing) return
+        pendingUris = emptyList()
+        scope.launch {
+            importing = true
             var added = 0
-            uris.forEach { if (Repository.importUri(it).id > 0) added++ }
-            Toast.makeText(context, "已导入 $added 个文件", Toast.LENGTH_SHORT).show()
+            var duplicate = 0
+            var failed = 0
+            var firstError: String? = null
+            uris.forEach { uri ->
+                val result = Repository.importUri(uri, description = description, tags = tags, category = category)
+                when {
+                    result.id > 0 && result.duplicate -> duplicate++
+                    result.id > 0 -> added++
+                    else -> {
+                        failed++
+                        if (firstError == null) firstError = result.error
+                    }
+                }
+            }
+            importing = false
+            val message = buildString {
+                append("入库完成：新增 $added")
+                if (duplicate > 0) append("，跳过重复 $duplicate")
+                if (failed > 0) append("，失败 $failed")
+                if (!firstError.isNullOrBlank()) append("；原因：${firstError.take(80)}")
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -129,10 +164,23 @@ fun LibraryScreen(
                 TagChip(label, selected = selectedType == t) { selectedType = t }
             }
         }
-        if (scanning) {
+        if (categories.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TagChip("全部分类", selected = selectedCategory == null) { selectedCategory = null }
+                categories.take(20).forEach { (name, count) ->
+                    TagChip("$name $count", selected = selectedCategory == name) {
+                        selectedCategory = if (selectedCategory == name) null else name
+                    }
+                }
+            }
+        }
+        if (scanning || importing) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.padding(end = 10.dp), strokeWidth = 2.dp)
-                Text("正在扫描公共目录…", style = MaterialTheme.typography.bodyMedium)
+                Text(if (scanning) "正在扫描公共目录…" else "正在入库，请稍等…", style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (selectedType == Entry.TYPE_IMAGE && entries.isNotEmpty()) {
@@ -177,6 +225,15 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (pendingUris.isNotEmpty()) {
+        ImportMetadataDialog(
+            importKey = pendingUris,
+            count = pendingUris.size,
+            onDismiss = { pendingUris = emptyList() },
+            onConfirm = { description, tags, category -> importPending(description, tags, category) },
+        )
     }
 }
 

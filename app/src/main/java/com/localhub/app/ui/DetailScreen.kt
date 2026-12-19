@@ -85,10 +85,12 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val version by Repository.version.collectAsState()
     var entry by remember { mutableStateOf<Entry?>(null) }
-    var showTags by remember { mutableStateOf(false) }
+    var showMeta by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showReminder by remember { mutableStateOf(false) }
     var tagsText by remember { mutableStateOf("") }
+    var descriptionText by remember { mutableStateOf("") }
+    var categoryText by remember { mutableStateOf("") }
     var pendingExport by remember { mutableStateOf<Entry?>(null) }
 
     LaunchedEffect(entryId, version) {
@@ -146,7 +148,12 @@ fun DetailScreen(
                                 }
                             } else Toast.makeText(context, "这条没有可导出的文件", Toast.LENGTH_SHORT).show()
                         }
-                        ActionTile("标签", Icons.Outlined.Label) { tagsText = e.tags; showTags = true }
+                        ActionTile("信息", Icons.Outlined.Label) {
+                            tagsText = e.tags
+                            descriptionText = e.description
+                            categoryText = e.category
+                            showMeta = true
+                        }
                         if (!e.isPrivate) {
                             ActionTile("提醒", Icons.Outlined.Notifications) { showReminder = true }
                         }
@@ -185,7 +192,9 @@ fun DetailScreen(
                             if (!e.filePath.isNullOrBlank()) MetaRow("路径", e.filePath!!)
                             if (e.reminderAt != null) MetaRow("提醒", formatFullDate(e.reminderAt!!))
                             if (e.isPrivate) MetaRow("隐私", "仅隐私空间可见")
+                            if (e.category.isNotBlank()) MetaRow("分类", e.category)
                             if (e.tags.isNotBlank()) MetaRow("标签", e.tags)
+                            if (e.description.isNotBlank()) MetaRow("描述", e.description)
                         }
                     }
                 }
@@ -208,18 +217,49 @@ fun DetailScreen(
         }
     }
 
-    if (showTags && e != null) {
+    if (showMeta && e != null) {
         AlertDialog(
-            onDismissRequest = { showTags = false },
-            title = { Text("编辑标签") },
-            text = { TextField(tagsText, { tagsText = it }, placeholder = { Text("用逗号分隔") }, singleLine = true) },
+            onDismissRequest = { showMeta = false },
+            title = { Text("编辑信息") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextField(
+                        value = descriptionText,
+                        onValueChange = { descriptionText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("一句话描述") },
+                        placeholder = { Text("自由文本，不限长度") },
+                        minLines = 3,
+                        maxLines = 6,
+                    )
+                    TextField(
+                        value = categoryText,
+                        onValueChange = { categoryText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("分类") },
+                        placeholder = { Text("例如：工作 / 票据 / 学习") },
+                        singleLine = true,
+                    )
+                    TextField(
+                        value = tagsText,
+                        onValueChange = { tagsText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("标签") },
+                        placeholder = { Text("用逗号分隔") },
+                        singleLine = true,
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    showTags = false
-                    scope.launch { Repository.updateTags(e.id, tagsText); Toast.makeText(context, "标签已更新", Toast.LENGTH_SHORT).show() }
+                    showMeta = false
+                    scope.launch {
+                        val ok = Repository.updateMetadata(e.id, descriptionText, tagsText, categoryText)
+                        Toast.makeText(context, if (ok) "信息已更新" else "保存失败，请查看日志", Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("保存") }
             },
-            dismissButton = { TextButton(onClick = { showTags = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { showMeta = false }) { Text("取消") } },
         )
     }
 

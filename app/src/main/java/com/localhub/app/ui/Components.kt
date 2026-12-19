@@ -25,15 +25,22 @@ import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,7 +158,9 @@ fun EntryRow(entry: Entry, onClick: () -> Unit, trailing: @Composable () -> Unit
                         append(EntryTypes.label(entry.type))
                         if (entry.size > 0) append(" · ").append(formatBytes(entry.size))
                         append(" · ").append(formatDate(entry.updatedAt))
-                        if (entry.content.isNotBlank() && entry.isNote) append(" · ").append(entry.content.take(40).replace("\n", " "))
+                        if (entry.category.isNotBlank()) append(" · ").append(entry.category)
+                        if (entry.description.isNotBlank()) append(" · ").append(entry.description.take(50).replace("\n", " "))
+                        else if (entry.content.isNotBlank() && entry.isNote) append(" · ").append(entry.content.take(40).replace("\n", " "))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
@@ -178,6 +187,61 @@ fun TagChip(text: String, selected: Boolean = false, onClick: (() -> Unit)? = nu
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
+}
+
+
+@Composable
+fun ImportMetadataDialog(
+    importKey: Any?,
+    count: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (description: String, tags: String, category: String) -> Unit,
+) {
+    var description by remember(importKey) { mutableStateOf("") }
+    var tags by remember(importKey) { mutableStateOf("") }
+    var category by remember(importKey) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("入库信息") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "本次 $count 个文件共用这些信息，可以留空，入库后还能修改。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                )
+                TextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("一句话描述") },
+                    placeholder = { Text("例如：上个月整理的项目资料") },
+                    minLines = 2,
+                    maxLines = 5,
+                )
+                TextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("分类") },
+                    placeholder = { Text("例如：工作 / 票据 / 学习") },
+                    singleLine = true,
+                )
+                TextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("标签") },
+                    placeholder = { Text("用逗号分隔，例如：合同, 2026") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(description, tags, category) }) { Text("开始入库") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable

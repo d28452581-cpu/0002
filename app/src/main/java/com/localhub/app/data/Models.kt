@@ -16,6 +16,8 @@ data class Entry(
     val favorite: Boolean = false,
     val source: String = "",
     val tags: String = "",
+    val description: String = "",
+    val category: String = "",
     val extra: String = "",
     val progress: Float = 0f,
     val reminderAt: Long? = null,

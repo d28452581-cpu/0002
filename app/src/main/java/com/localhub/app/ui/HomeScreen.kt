@@ -2,6 +2,7 @@ package com.localhub.app.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +82,8 @@ fun HomeScreen(
     val version by Repository.version.collectAsState()
     var recent by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var resurface by remember { mutableStateOf<Entry?>(null) }
+    var pendingUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var importing by remember { mutableStateOf(false) }
 
     LaunchedEffect(version) {
         recent = runCatching { Repository.recent(8) }.getOrDefault(emptyList())
@@ -88,10 +91,38 @@ fun HomeScreen(
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            var ok = 0
-            uris.forEach { uri -> if (Repository.importUri(uri).id > 0) ok++ }
-            Toast.makeText(context, "已导入 $ok 个文件", Toast.LENGTH_SHORT).show()
+        if (uris.isNotEmpty()) pendingUris = uris
+    }
+
+    fun importPending(description: String, tags: String, category: String) {
+        val uris = pendingUris
+        if (uris.isEmpty() || importing) return
+        pendingUris = emptyList()
+        scope.launch {
+            importing = true
+            var added = 0
+            var duplicate = 0
+            var failed = 0
+            var firstError: String? = null
+            uris.forEach { uri ->
+                val result = Repository.importUri(uri, description = description, tags = tags, category = category)
+                when {
+                    result.id > 0 && result.duplicate -> duplicate++
+                    result.id > 0 -> added++
+                    else -> {
+                        failed++
+                        if (firstError == null) firstError = result.error
+                    }
+                }
+            }
+            importing = false
+            val message = buildString {
+                append("入库完成：新增 $added")
+                if (duplicate > 0) append("，跳过重复 $duplicate")
+                if (failed > 0) append("，失败 $failed")
+                if (!firstError.isNullOrBlank()) append("；原因：${firstError.take(80)}")
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -203,6 +234,15 @@ fun HomeScreen(
             }
         }
         item { Spacer(Modifier.height(10.dp)) }
+    }
+
+    if (pendingUris.isNotEmpty()) {
+        ImportMetadataDialog(
+            importKey = pendingUris,
+            count = pendingUris.size,
+            onDismiss = { pendingUris = emptyList() },
+            onConfirm = { description, tags, category -> importPending(description, tags, category) },
+        )
     }
 }
 
