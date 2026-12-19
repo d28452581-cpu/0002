@@ -72,7 +72,8 @@ object Repository {
         }
         runCatching {
             val body = SearchEngine.expandForIndex(
-                listOf(entry.title, entry.content, entry.tags, entry.description, entry.category, entry.filePath?.let { File(it).name } ?: "").joinToString("\n")
+                listOf(entry.title, entry.content, entry.tags, entry.description, entry.category,
+                    entry.sourceUrl, entry.remark, entry.filePath?.let { File(it).name } ?: "").joinToString("\n")
             )
             db.writableDatabase.apply {
                 delete("entry_fts", "entry_id = ?", arrayOf(entry.id.toString()))
@@ -100,7 +101,8 @@ object Repository {
             val now = System.currentTimeMillis()
             val finalTitle = title.ifBlank { content.lineSequence().firstOrNull { it.isNotBlank() }?.take(40) ?: "未命名" }
             val entry = Entry(type = type, title = finalTitle, content = content, createdAt = now,
-                updatedAt = now, accessedAt = now, source = source, tags = normalizeTags(tags))
+                updatedAt = now, accessedAt = now, source = source, tags = normalizeTags(tags),
+                addedAt = now, storedAt = now)
             val id = db.writableDatabase.insert("entries", null, entry.toValues())
             val saved = entry.copy(id = id)
             index(saved)
@@ -183,6 +185,8 @@ object Repository {
                 tags = normalizeTags(tags),
                 description = description,
                 category = normalizeCategory(category),
+                addedAt = now,
+                storedAt = now,
                 extra = if (exifTime != null) "{\"exifTime\":$exifTime}" else "",
             )
             val id = db.writableDatabase.insert("entries", null, entry.toValues())
@@ -215,7 +219,7 @@ object Repository {
                 val entry = Entry(
                     type = type, title = file.name, filePath = file.absolutePath, mime = mime,
                     size = file.length(), hash = hash, createdAt = now, updatedAt = now,
-                    accessedAt = now, source = source,
+                    accessedAt = now, source = source, addedAt = now, storedAt = now,
                 )
                 val id = db.writableDatabase.insert("entries", null, entry.toValues())
                 index(entry.copy(id = id))
@@ -248,7 +252,7 @@ object Repository {
                     if (type == Entry.TYPE_FILE && !f.name.contains('.')) continue
                     val entry = Entry(type = type, title = f.name, filePath = f.absolutePath, mime = mime,
                         size = f.length(), createdAt = f.lastModified(), updatedAt = now, accessedAt = now,
-                        source = "公共目录扫描")
+                        source = "公共目录扫描", addedAt = now, storedAt = now)
                     val id = db.writableDatabase.insert("entries", null, entry.toValues())
                     if (id > 0) {
                         if (type == Entry.TYPE_DOCUMENT && f.length() < 5 * 1024 * 1024) {
@@ -283,8 +287,10 @@ object Repository {
                 where.append(if (trash) " AND deleted_at IS NOT NULL" else " AND deleted_at IS NULL")
                 val args = mutableListOf<String>()
                 if (type != null) { where.append(" AND type = ?"); args.add(type) }
-                if (category != null) { where.append(" AND category = ?"); args.add(category) }
-                queryEntries(where.toString(), args.toTypedArray(), "pinned DESC, updated_at DESC", limit)
+                val rows = queryEntries(where.toString(), args.toTypedArray(), "pinned DESC, updated_at DESC",
+                    if (category != null) maxOf(limit, 5000) else limit)
+                if (category == null) rows
+                else rows.filter { Taxonomy.matches(it.categoryPath, category) }.take(limit)
             }.onFailure { AppLog.w("Repo", "列表查询失败", it) }.getOrDefault(emptyList())
         }
 
@@ -305,7 +311,7 @@ object Repository {
             )
             val filtered = entries.filter { e ->
                 (type == null || e.type == type) &&
-                    (tag == null || e.tagList.contains(tag)) &&
+                    (tag == null || e.tagList.any { Taxonomy.matches(it, tag) }) &&
                     (from == null || e.createdAt >= from) &&
                     (to == null || e.createdAt <= to)
             }.sortedBy { order[it.id] ?: Int.MAX_VALUE }
@@ -319,9 +325,11 @@ object Repository {
     suspend fun byTag(tag: String, type: String? = null): SearchResult = withContext(Dispatchers.IO) {
         runCatching {
             val candidates = queryEntries(
-                "deleted_at IS NULL AND is_private = 0 AND tags LIKE ?", arrayOf("%$tag%"), "updated_at DESC", 2000
+                "deleted_at IS NULL AND is_private = 0 AND tags != ''", emptyArray(), "updated_at DESC", 5000
             )
-            val filtered = candidates.filter { it.tagList.contains(tag) && (type == null || it.type == type) }
+            val filtered = candidates.filter {
+                it.tagList.any { value -> Taxonomy.matches(value, tag) } && (type == null || it.type == type)
+            }
             SearchResult(filtered.take(300), count("deleted_at IS NULL AND is_private = 0"), countFts(), "")
         }.onFailure { AppLog.e("Repo", "标签查询失败", it) }
             .getOrElse { SearchResult(emptyList(), 0, 0, "") }
@@ -363,6 +371,47 @@ object Repository {
         Unit
     }
 
+    suspend fun updateInfo(
+        id: Long,
+        title: String,
+        description: String,
+        tags: String,
+        category: String,
+        sourceUrl: String,
+        remark: String,
+        addedAt: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val e = get(id) ?: return@runCatching false
+            val finalTitle = title.trim().ifBlank { e.title }
+            val normalizedTags = normalizeTags(tags)
+            val normalizedCategory = normalizeCategory(category)
+            val finalAddedAt = if (addedAt > 0L) addedAt else e.effectiveAddedAt
+            val changed = db.writableDatabase.update("entries", ContentValues().apply {
+                put("title", finalTitle)
+                put("description", description)
+                put("tags", normalizedTags)
+                put("category", normalizedCategory)
+                put("source_url", sourceUrl.trim())
+                put("remark", remark)
+                put("added_at", finalAddedAt)
+                put("updated_at", System.currentTimeMillis())
+            }, "id = ?", arrayOf(id.toString()))
+            if (changed <= 0) return@runCatching false
+            index(e.copy(
+                title = finalTitle,
+                description = description,
+                tags = normalizedTags,
+                category = normalizedCategory,
+                sourceUrl = sourceUrl.trim(),
+                remark = remark,
+                addedAt = finalAddedAt,
+            ))
+            bump()
+            true
+        }.onFailure { AppLog.w("Repo", "更新条目信息失败 id=$id", it) }.getOrDefault(false)
+    }
+
     suspend fun updateMetadata(
         id: Long,
         description: String,
@@ -371,25 +420,14 @@ object Repository {
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val e = get(id) ?: return@runCatching false
-            val normalizedTags = normalizeTags(tags)
-            val normalizedCategory = normalizeCategory(category)
-            val changed = db.writableDatabase.update("entries", ContentValues().apply {
-                put("description", description)
-                put("tags", normalizedTags)
-                put("category", normalizedCategory)
-                put("updated_at", System.currentTimeMillis())
-            }, "id = ?", arrayOf(id.toString()))
-            if (changed <= 0) return@runCatching false
-            index(e.copy(description = description, tags = normalizedTags, category = normalizedCategory))
-            bump()
-            true
-        }.onFailure { AppLog.w("Repo", "更新条目信息失败 id=$id", it) }.getOrDefault(false)
+            updateInfo(id, e.title, description, tags, category, e.sourceUrl, e.remark, e.effectiveAddedAt)
+        }.getOrDefault(false)
     }
 
     suspend fun updateTags(id: Long, tags: String) = withContext(Dispatchers.IO) {
         runCatching {
             val e = get(id) ?: return@runCatching
-            updateMetadata(e.id, e.description, tags, e.category)
+            updateInfo(e.id, e.title, e.description, tags, e.category, e.sourceUrl, e.remark, e.effectiveAddedAt)
         }
         Unit
     }
@@ -487,7 +525,7 @@ object Repository {
             val map = mutableMapOf<String, Int>()
             db.readableDatabase.rawQuery("SELECT tags FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND tags != ''", null).use { c ->
                 while (c.moveToNext()) {
-                    c.getString(0).split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach {
+                    Taxonomy.normalizeTagList(c.getString(0).orEmpty()).forEach {
                         map[it] = (map[it] ?: 0) + 1
                     }
                 }
@@ -500,12 +538,15 @@ object Repository {
         runCatching {
             val map = mutableMapOf<String, Int>()
             db.readableDatabase.rawQuery(
-                "SELECT category, COUNT(*) FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND category != '' GROUP BY category ORDER BY COUNT(*) DESC",
+                "SELECT category FROM entries WHERE deleted_at IS NULL AND is_private = 0 AND category != ''",
                 null,
             ).use { c ->
-                while (c.moveToNext()) map[c.getString(0)] = c.getInt(1)
+                while (c.moveToNext()) {
+                    val path = Taxonomy.normalizePath(c.getString(0).orEmpty())
+                    if (path.isNotEmpty()) map[path] = (map[path] ?: 0) + 1
+                }
             }
-            map.map { it.key to it.value }
+            map.entries.sortedByDescending { it.value }.map { it.key to it.value }
         }.getOrDefault(emptyList())
     }
 
@@ -559,7 +600,9 @@ object Repository {
                 db.readableDatabase.rawQuery("SELECT * FROM entries WHERE deleted_at IS NULL AND is_private = 0", null).use { c ->
                     while (c.moveToNext()) {
                         val e = c.toEntry()
-                        val body = SearchEngine.expandForIndex(listOf(e.title, e.content, e.tags, e.description, e.category).joinToString("\n"))
+                        val body = SearchEngine.expandForIndex(listOf(
+                            e.title, e.content, e.tags, e.description, e.category, e.sourceUrl, e.remark
+                        ).joinToString("\n"))
                         db.writableDatabase.insert("entry_fts", null, ContentValues().apply {
                             put("body", body); put("entry_id", e.id)
                         })
@@ -643,8 +686,7 @@ object Repository {
         }
     }
 
-    private fun normalizeCategory(category: String): String = category.trim().take(120)
+    private fun normalizeCategory(category: String): String = Taxonomy.normalizePath(category)
 
-    fun normalizeTags(tags: String): String =
-        tags.split(',', '，', '#').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(30).joinToString(",")
+    fun normalizeTags(tags: String): String = Taxonomy.normalizeTagList(tags).joinToString(",")
 }

@@ -38,27 +38,6 @@ import com.localhub.app.data.Repository
 import kotlinx.coroutines.launch
 
 @Composable
-fun TagsScreen(onOpenTag: (String) -> Unit, onBack: () -> Unit) {
-    var tags by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-    val version by Repository.version.collectAsState()
-    LaunchedEffect(version) { tags = runCatching { Repository.allTags() }.getOrDefault(emptyList()) }
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("标签", onBack = onBack)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-            if (tags.isEmpty()) item { EmptyState("还没有标签", "编辑笔记或条目时加上标签，这里会汇总") }
-            else items(tags, key = { it.first }) { (name, count) ->
-                GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), onClick = { onOpenTag(name) }) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("#$name", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text("$count 条", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun TimelineScreen(onOpenEntry: (Long) -> Unit, onBack: () -> Unit) {
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
     val version by Repository.version.collectAsState()

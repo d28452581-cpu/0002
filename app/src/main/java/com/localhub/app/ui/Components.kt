@@ -3,6 +3,8 @@ package com.localhub.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.localhub.app.core.AppLog
 import com.localhub.app.data.Entry
 import com.localhub.app.data.EntryTypes
+import com.localhub.app.data.Taxonomy
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -158,7 +161,7 @@ fun EntryRow(entry: Entry, onClick: () -> Unit, trailing: @Composable () -> Unit
                         append(EntryTypes.label(entry.type))
                         if (entry.size > 0) append(" · ").append(formatBytes(entry.size))
                         append(" · ").append(formatDate(entry.updatedAt))
-                        if (entry.category.isNotBlank()) append(" · ").append(entry.category)
+                        if (entry.categoryPath.isNotBlank()) append(" · ").append(Taxonomy.display(entry.categoryPath))
                         if (entry.description.isNotBlank()) append(" · ").append(entry.description.take(50).replace("\n", " "))
                         else if (entry.content.isNotBlank() && entry.isNote) append(" · ").append(entry.content.take(40).replace("\n", " "))
                     },
@@ -204,7 +207,10 @@ fun ImportMetadataDialog(
         onDismissRequest = onDismiss,
         title = { Text("入库信息") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     "本次 $count 个文件共用这些信息，可以留空，入库后还能修改。",
                     style = MaterialTheme.typography.bodyMedium,
@@ -224,15 +230,20 @@ fun ImportMetadataDialog(
                     onValueChange = { category = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("分类") },
-                    placeholder = { Text("例如：工作 / 票据 / 学习") },
+                    placeholder = { Text("例如：工作/合同/2026") },
                     singleLine = true,
+                )
+                Text(
+                    "分类和标签都可以用 / 分层；标签用逗号分隔多个。例如“项目/甲, 客户/华东”。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
                 TextField(
                     value = tags,
                     onValueChange = { tags = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("标签") },
-                    placeholder = { Text("用逗号分隔，例如：合同, 2026") },
+                    placeholder = { Text("例如：项目/合同, 客户/华东") },
                     singleLine = true,
                 )
             }

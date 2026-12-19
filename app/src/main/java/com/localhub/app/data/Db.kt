@@ -38,6 +38,10 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
               tags TEXT NOT NULL DEFAULT '',
               description TEXT NOT NULL DEFAULT '',
               category TEXT NOT NULL DEFAULT '',
+              source_url TEXT NOT NULL DEFAULT '',
+              remark TEXT NOT NULL DEFAULT '',
+              added_at INTEGER NOT NULL DEFAULT 0,
+              stored_at INTEGER NOT NULL DEFAULT 0,
               extra TEXT NOT NULL DEFAULT '',
               progress REAL NOT NULL DEFAULT 0,
               reminder_at INTEGER,
@@ -97,11 +101,32 @@ class HubDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, VERS
                 db.execSQL("ALTER TABLE entries ADD COLUMN category TEXT NOT NULL DEFAULT ''")
             }.onFailure { AppLog.e("DB", "分类字段迁移失败", it) }
         }
+        if (oldVersion < 4) {
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN source_url TEXT NOT NULL DEFAULT ''")
+            }.onFailure { AppLog.e("DB", "来源链接字段迁移失败", it) }
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN remark TEXT NOT NULL DEFAULT ''")
+            }.onFailure { AppLog.e("DB", "备注字段迁移失败", it) }
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0")
+            }.onFailure { AppLog.e("DB", "添加时间字段迁移失败", it) }
+            runCatching {
+                db.execSQL("ALTER TABLE entries ADD COLUMN stored_at INTEGER NOT NULL DEFAULT 0")
+            }.onFailure { AppLog.e("DB", "入库时间字段迁移失败", it) }
+            runCatching {
+                db.execSQL("UPDATE entries SET added_at = created_at WHERE added_at = 0")
+                db.execSQL("UPDATE entries SET stored_at = created_at WHERE stored_at = 0")
+            }.onFailure { AppLog.e("DB", "时间字段回填失败", it) }
+            runCatching {
+                db.execSQL("UPDATE entries SET category = REPLACE(REPLACE(TRIM(category), ' / ', '/'), '／', '/') WHERE category != ''")
+            }.onFailure { AppLog.w("DB", "旧分类路径规范化失败", it) }
+        }
     }
 
     companion object {
         const val NAME = "hub.db"
-        const val VERSION = 3
+        const val VERSION = 4
     }
 }
 
@@ -125,6 +150,10 @@ fun Cursor.toEntry(): Entry {
         tags = getString(col("tags")).orEmpty(),
         description = getString(col("description")).orEmpty(),
         category = getString(col("category")).orEmpty(),
+        sourceUrl = getString(col("source_url")).orEmpty(),
+        remark = getString(col("remark")).orEmpty(),
+        addedAt = getLong(col("added_at")),
+        storedAt = getLong(col("stored_at")),
         extra = getString(col("extra")).orEmpty(),
         progress = getFloat(col("progress")),
         reminderAt = if (isNull(col("reminder_at"))) null else getLong(col("reminder_at")),
@@ -151,6 +180,10 @@ fun Entry.toValues(): ContentValues = ContentValues().apply {
     put("tags", tags)
     put("description", description)
     put("category", category)
+    put("source_url", sourceUrl)
+    put("remark", remark)
+    put("added_at", addedAt)
+    put("stored_at", storedAt)
     put("extra", extra)
     put("progress", progress)
     put("reminder_at", reminderAt)

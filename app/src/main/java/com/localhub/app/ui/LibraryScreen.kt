@@ -55,12 +55,14 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.localhub.app.data.Entry
 import com.localhub.app.data.Repository
+import com.localhub.app.data.Taxonomy
 import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
 fun LibraryScreen(
     initialType: String? = null,
+    initialCategory: String? = null,
     onOpenEntry: (Long) -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -68,7 +70,7 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
     val version by Repository.version.collectAsState()
     var selectedType by remember(initialType) { mutableStateOf(initialType) }
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var categories by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
@@ -170,8 +172,8 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TagChip("全部分类", selected = selectedCategory == null) { selectedCategory = null }
-                categories.take(20).forEach { (name, count) ->
-                    TagChip("$name $count", selected = selectedCategory == name) {
+                categories.take(30).forEach { (name, count) ->
+                    TagChip("${Taxonomy.display(name)} $count", selected = selectedCategory == name) {
                         selectedCategory = if (selectedCategory == name) null else name
                     }
                 }

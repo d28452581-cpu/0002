@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.localhub.app.data.Entry
 import com.localhub.app.data.Repository
 import com.localhub.app.data.SearchResult
+import com.localhub.app.data.Taxonomy
 import kotlinx.coroutines.delay
 
 @Composable
@@ -105,7 +106,7 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 tags.take(20).forEach { (name, count) ->
-                    TagChip("#$name $count", selected = tag == name) {
+                    TagChip("#${Taxonomy.display(name)} $count", selected = tag == name) {
                         tag = if (tag == name) null else name
                     }
                 }

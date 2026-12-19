@@ -18,6 +18,10 @@ data class Entry(
     val tags: String = "",
     val description: String = "",
     val category: String = "",
+    val sourceUrl: String = "",
+    val remark: String = "",
+    val addedAt: Long = 0L,
+    val storedAt: Long = 0L,
     val extra: String = "",
     val progress: Float = 0f,
     val reminderAt: Long? = null,
@@ -27,7 +31,11 @@ data class Entry(
 ) {
     val isNote: Boolean get() = type == TYPE_NOTE || type == TYPE_MEMO
     val tagList: List<String>
-        get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        get() = Taxonomy.normalizeTagList(tags)
+    val categoryPath: String
+        get() = Taxonomy.normalizePath(category)
+    val effectiveAddedAt: Long get() = if (addedAt > 0L) addedAt else createdAt
+    val effectiveStoredAt: Long get() = if (storedAt > 0L) storedAt else createdAt
 
     companion object {
         const val TYPE_NOTE = "note"

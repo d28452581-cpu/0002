@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
@@ -41,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,6 +69,7 @@ import com.localhub.app.core.Reminders
 import com.localhub.app.data.Entry
 import com.localhub.app.data.EntryTypes
 import com.localhub.app.data.Repository
+import com.localhub.app.data.Taxonomy
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
@@ -78,6 +79,7 @@ fun DetailScreen(
     entryId: Long,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
+    onEditInfo: (Long) -> Unit,
     onPlay: (Long) -> Unit,
     onViewImage: (Long) -> Unit,
 ) {
@@ -85,12 +87,8 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val version by Repository.version.collectAsState()
     var entry by remember { mutableStateOf<Entry?>(null) }
-    var showMeta by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showReminder by remember { mutableStateOf(false) }
-    var tagsText by remember { mutableStateOf("") }
-    var descriptionText by remember { mutableStateOf("") }
-    var categoryText by remember { mutableStateOf("") }
     var pendingExport by remember { mutableStateOf<Entry?>(null) }
 
     LaunchedEffect(entryId, version) {
@@ -148,11 +146,9 @@ fun DetailScreen(
                                 }
                             } else Toast.makeText(context, "这条没有可导出的文件", Toast.LENGTH_SHORT).show()
                         }
-                        ActionTile("信息", Icons.Outlined.Label) {
-                            tagsText = e.tags
-                            descriptionText = e.description
-                            categoryText = e.category
-                            showMeta = true
+                        ActionTile("信息", Icons.Outlined.Label) { onEditInfo(e.id) }
+                        if (e.sourceUrl.isNotBlank()) {
+                            ActionTile("链接", Icons.Outlined.Link) { openSourceUrl(context, e.sourceUrl) }
                         }
                         if (!e.isPrivate) {
                             ActionTile("提醒", Icons.Outlined.Notifications) { showReminder = true }
@@ -184,6 +180,8 @@ fun DetailScreen(
                             MetaRow("类型", EntryTypes.label(e.type))
                             MetaRow("来源", e.source.ifBlank { "未知" })
                             MetaRow("创建", formatFullDate(e.createdAt))
+                            MetaRow("添加", formatFullDate(e.effectiveAddedAt))
+                            MetaRow("入库", formatFullDate(e.effectiveStoredAt))
                             MetaRow("修改", formatFullDate(e.updatedAt))
                             MetaRow("访问", "${formatFullDate(e.accessedAt)} · ${e.accessCount} 次")
                             if (e.size > 0) MetaRow("大小", formatBytes(e.size))
@@ -192,9 +190,11 @@ fun DetailScreen(
                             if (!e.filePath.isNullOrBlank()) MetaRow("路径", e.filePath!!)
                             if (e.reminderAt != null) MetaRow("提醒", formatFullDate(e.reminderAt!!))
                             if (e.isPrivate) MetaRow("隐私", "仅隐私空间可见")
-                            if (e.category.isNotBlank()) MetaRow("分类", e.category)
-                            if (e.tags.isNotBlank()) MetaRow("标签", e.tags)
+                            if (e.categoryPath.isNotBlank()) MetaRow("分类", Taxonomy.display(e.categoryPath))
+                            if (e.tagList.isNotEmpty()) MetaRow("标签", e.tagList.map { Taxonomy.display(it) }.joinToString(" · "))
                             if (e.description.isNotBlank()) MetaRow("描述", e.description)
+                            if (e.sourceUrl.isNotBlank()) MetaRow("链接", e.sourceUrl)
+                            if (e.remark.isNotBlank()) MetaRow("备注", e.remark)
                         }
                     }
                 }
@@ -215,52 +215,6 @@ fun DetailScreen(
                 }
             }
         }
-    }
-
-    if (showMeta && e != null) {
-        AlertDialog(
-            onDismissRequest = { showMeta = false },
-            title = { Text("编辑信息") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextField(
-                        value = descriptionText,
-                        onValueChange = { descriptionText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("一句话描述") },
-                        placeholder = { Text("自由文本，不限长度") },
-                        minLines = 3,
-                        maxLines = 6,
-                    )
-                    TextField(
-                        value = categoryText,
-                        onValueChange = { categoryText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("分类") },
-                        placeholder = { Text("例如：工作 / 票据 / 学习") },
-                        singleLine = true,
-                    )
-                    TextField(
-                        value = tagsText,
-                        onValueChange = { tagsText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("标签") },
-                        placeholder = { Text("用逗号分隔") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showMeta = false
-                    scope.launch {
-                        val ok = Repository.updateMetadata(e.id, descriptionText, tagsText, categoryText)
-                        Toast.makeText(context, if (ok) "信息已更新" else "保存失败，请查看日志", Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("保存") }
-            },
-            dismissButton = { TextButton(onClick = { showMeta = false }) { Text("取消") } },
-        )
     }
 
     if (showDelete && e != null) {
@@ -450,5 +404,14 @@ private fun openExternally(context: android.content.Context, e: Entry) {
         context.startActivity(Intent.createChooser(intent, "用其他应用打开"))
     }.onFailure {
         Toast.makeText(context, "没有找到能打开它的应用", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun openSourceUrl(context: android.content.Context, value: String) {
+    runCatching {
+        val url = if (value.contains("://")) value else "https://$value"
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        Toast.makeText(context, "无法打开来源链接", Toast.LENGTH_SHORT).show()
     }
 }
